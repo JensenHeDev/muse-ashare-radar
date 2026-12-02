@@ -2421,32 +2421,67 @@ def evaluate_strategy_signals(
 # ---------------------------------------------------------------------------
 
 def fetch_tencent_qfq_kline(code: str, count: int = 45) -> pd.DataFrame | None:
-    """直连腾讯前复权日K接口（不走东财风控），用于候选股均线/RSI/量比计算。"""
+    """3 级抗限流日K采集：腾讯 proxy 前复权 -> 腾讯 ifzq 前复权 -> 新浪日K兜底。"""
     sym = to_tx_symbol(code)
-    url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{count},qfq"
-    try:
-        r = requests.get(url, headers={"User-Agent": _CNINFO_UA}, timeout=8)
-        r.raise_for_status()
-        data = r.json().get("data", {}).get(sym, {})
-        rows = data.get("qfqday") or data.get("day") or []
-        if not rows or len(rows) < 20:
-            return None
-        parsed = []
-        for item in rows:
-            if len(item) < 6:
+    tx_urls = (
+        f"https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param={sym},day,,,{count},qfq",
+        f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{count},qfq",
+    )
+    for url in tx_urls:
+        try:
+            r = requests.get(url, headers={"User-Agent": _CNINFO_UA}, timeout=8)
+            if r.status_code != 200:
                 continue
-            parsed.append({
-                "date": str(item[0]),
-                "open": safe_float(item[1]),
-                "close": safe_float(item[2]),
-                "high": safe_float(item[3]),
-                "low": safe_float(item[4]),
-                "volume": safe_float(item[5]),
-            })
-        df = pd.DataFrame(parsed).dropna(subset=["close", "volume"])
-        return df if len(df) >= 20 else None
+            data = r.json().get("data", {}).get(sym, {})
+            rows = data.get("qfqday") or data.get("day") or []
+            if not rows or len(rows) < 20:
+                continue
+            parsed = []
+            for item in rows:
+                if len(item) < 6:
+                    continue
+                parsed.append({
+                    "date": str(item[0]),
+                    "open": safe_float(item[1]),
+                    "close": safe_float(item[2]),
+                    "high": safe_float(item[3]),
+                    "low": safe_float(item[4]),
+                    "volume": safe_float(item[5]),
+                })
+            df = pd.DataFrame(parsed).dropna(subset=["close", "volume"])
+            if len(df) >= 20:
+                return df
+        except Exception:
+            continue
+
+    # 第 3 级兜底：新浪财经日 K（独立域名，完全绕开腾讯 WAF）
+    try:
+        sina_url = (
+            "https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20_k=/"
+            f"CN_MarketDataService.getKLineData?symbol={sym}&scale=240&ma=no&datalen={count}"
+        )
+        r = requests.get(sina_url, headers={"User-Agent": _CNINFO_UA, "Referer": "https://finance.sina.com.cn/"}, timeout=8)
+        if r.status_code == 200 and "_k=(" in r.text:
+            body = r.text.split("_k=(", 1)[1].rsplit(");", 1)[0]
+            rows = json.loads(body)
+            parsed = [
+                {
+                    "date": str(x["day"]),
+                    "open": safe_float(x.get("open")),
+                    "close": safe_float(x.get("close")),
+                    "high": safe_float(x.get("high")),
+                    "low": safe_float(x.get("low")),
+                    "volume": safe_float(x.get("volume")),
+                }
+                for x in rows
+                if isinstance(x, dict) and x.get("day")
+            ]
+            df = pd.DataFrame(parsed).dropna(subset=["close", "volume"])
+            if len(df) >= 20:
+                return df
     except Exception:
-        return None
+        pass
+    return None
 
 
 def verify_prev_candidates(
@@ -4605,7 +4640,7 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
 
     if paper and paper.get("equity") is not None:
         init_k = float(paper.get("initial_capital") or 65000.0) / 10000.0
-        txt.append(f"三、{init_k:.1f} 万本地模拟账户看板")
+        txt.append(f"四、{init_k:.1f} 万本地模拟账户看板")
         txt.append(
             f"- 总资产 {paper['equity']:.2f} 元（净盈亏 {fmt_signed(paper.get('net_pnl_yuan'), 2, '元')} / "
             f"{fmt_signed(paper.get('total_return_pct'), 2, '%')} ｜ 最大回撤 {fmt_dd(paper.get('max_dd_pct'))}）"

@@ -96,35 +96,69 @@ def calc_fee(amount: float, is_sell: bool) -> float:
 
 def fetch_tx_kline_df(code: str, count: int = 35) -> pd.DataFrame | None:
     sym = _to_tx_symbol(code)
-    url = f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{count},qfq"
-    try:
-        r = requests.get(url, headers={"User-Agent": UA}, timeout=10)
-        r.raise_for_status()
-        data = r.json().get("data", {}).get(sym, {})
-        rows = data.get("qfqday") or data.get("day") or []
-        if not rows:
-            return None
-        parsed = []
-        for item in rows:
-            if len(item) < 6:
+    tx_urls = (
+        f"https://proxy.finance.qq.com/ifzqgtimg/appstock/app/newfqkline/get?param={sym},day,,,{count},qfq",
+        f"https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param={sym},day,,,{count},qfq",
+    )
+    parsed: list[dict[str, Any]] = []
+    for url in tx_urls:
+        try:
+            r = requests.get(url, headers={"User-Agent": UA}, timeout=10)
+            if r.status_code != 200:
                 continue
-            parsed.append({
-                "date": str(item[0]),
-                "open": float(item[1]),
-                "close": float(item[2]),
-                "high": float(item[3]),
-                "low": float(item[4]),
-                "volume": float(item[5]),
-            })
-        if not parsed:
-            return None
-        df = pd.DataFrame(parsed).drop_duplicates(subset=["date"]).sort_values("date").reset_index(drop=True)
-        df["prev_close"] = df["close"].shift(1)
-        df["ma5"] = df["close"].rolling(5).mean()
-        df["ma10"] = df["close"].rolling(10).mean()
-        return df
-    except Exception:
+            data = r.json().get("data", {}).get(sym, {})
+            rows = data.get("qfqday") or data.get("day") or []
+            if not rows:
+                continue
+            parsed = [
+                {
+                    "date": str(item[0]),
+                    "open": float(item[1]),
+                    "close": float(item[2]),
+                    "high": float(item[3]),
+                    "low": float(item[4]),
+                    "volume": float(item[5]),
+                }
+                for item in rows
+                if len(item) >= 6
+            ]
+            if parsed:
+                break
+        except Exception:
+            continue
+
+    if not parsed:
+        try:
+            sina_url = (
+                "https://quotes.sina.cn/cn/api/jsonp_v2.php/var%20_k=/"
+                f"CN_MarketDataService.getKLineData?symbol={sym}&scale=240&ma=no&datalen={count}"
+            )
+            r = requests.get(sina_url, headers={"User-Agent": UA, "Referer": "https://finance.sina.com.cn/"}, timeout=10)
+            if r.status_code == 200 and "_k=(" in r.text:
+                body = r.text.split("_k=(", 1)[1].rsplit(");", 1)[0]
+                rows = json.loads(body)
+                parsed = [
+                    {
+                        "date": str(x["day"]),
+                        "open": float(x["open"]),
+                        "close": float(x["close"]),
+                        "high": float(x["high"]),
+                        "low": float(x["low"]),
+                        "volume": float(x["volume"]),
+                    }
+                    for x in rows
+                    if isinstance(x, dict) and x.get("day")
+                ]
+        except Exception:
+            pass
+
+    if not parsed:
         return None
+    df = pd.DataFrame(parsed).drop_duplicates(subset=["date"]).sort_values("date").reset_index(drop=True)
+    df["prev_close"] = df["close"].shift(1)
+    df["ma5"] = df["close"].rolling(5).mean()
+    df["ma10"] = df["close"].rolling(10).mean()
+    return df
 
 
 def fetch_tx_live_quotes(codes: list[str]) -> dict[str, dict[str, Any]]:
@@ -981,13 +1015,15 @@ def settle_post_close(
     new_etf_order = build_pending_etf_order(etf_overlay, td)
 
     if account.get("last_settled_date") == td:
-        # 幂等：同日重跑不重复交易，只刷新明日待挂单与明日 ETF 轮动计划
-        account["pending_orders"] = new_orders
+        # 幂等：同日重跑不重复交易，仅在新挂单非空时刷新明日待挂单（防止接口限流重跑把已有有效挂单冲空）
+        if new_orders or not account.get("pending_orders"):
+            account["pending_orders"] = new_orders
         if new_etf_order is not None:
             account["pending_etf_order"] = new_etf_order
         save_paper_account(account, paper_path)
         todays = [t for t in account.get("trades", []) if t.get("date") == td]
-        return build_paper_snapshot(account, todays, mode_note=f"{td} 盘后已结算（幂等刷新明日挂单 {len(new_orders)} 笔）")
+        eff_cnt = len(account.get("pending_orders") or [])
+        return build_paper_snapshot(account, todays, mode_note=f"{td} 盘后已结算（幂等保留/刷新明日挂单 {eff_cnt} 笔）")
 
     reg = (strategy or {}).get("market_regime_info") or {
         "regime_key": "osc", "trailing_ma": "MA5", "max_hold_days": 10, "tp_full_exit": False
