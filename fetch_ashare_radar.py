@@ -2160,6 +2160,29 @@ def detect_regime_transition(
     prev_ma10 = prev_strat.get("index_ma10_ok")
     out["prev_regime"] = prev_regime
 
+    # 防误报保护：若当日宽基指数日K缺失（breadth_ma60_pct 为 None），严禁触发体制切换预警，并安全沿用上日体制与仓位上限
+    reg_info = strategy.get("market_regime_info") or {}
+    tr = index_trend or {}
+    b60_curr = tr.get("breadth_ma60_pct")
+    if b60_curr is None:
+        b60_curr = reg_info.get("breadth_ma60_pct")
+    if b60_curr is None and prev_regime:
+        strategy["market_regime"] = prev_regime
+        if prev_strat.get("market_regime_key"):
+            strategy["market_regime_key"] = prev_strat["market_regime_key"]
+        if isinstance(prev_strat.get("market_regime_info"), dict):
+            inherited = dict(prev_strat["market_regime_info"])
+            inherited["breadth_ma60_pct"] = None
+            strategy["market_regime_info"] = inherited
+        if prev_strat.get("suggested_total_position"):
+            strategy["suggested_total_position"] = prev_strat["suggested_total_position"]
+        out["curr_regime"] = prev_regime
+        reasons = strategy.setdefault("reasons", [])
+        note = f"宽基指数日K暂缺，已安全沿用上日体制({prev_regime})以防误报切换"
+        if note not in reasons:
+            reasons.append(note)
+        return out
+
     if prev_ma10 is not None and curr_ma10 is not None and prev_ma10 != curr_ma10:
         out["ma10_changed"] = True
         out["ma10_note"] = (

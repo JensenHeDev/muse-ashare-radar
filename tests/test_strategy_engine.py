@@ -667,6 +667,41 @@ class TestStrategyEngine(unittest.TestCase):
         self.assertEqual(plan["runner_up"]["code"], "513100")
         self.assertGreater(plan["target"]["suggested_shares"], 0)
 
+    def test_missing_index_data_inherits_prev_regime_without_false_transition(self) -> None:
+        import json
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as td:
+            out_dir = Path(td)
+            prev_payload = {
+                "trade_date": "20261201",
+                "strategy": {
+                    "market_regime": "熊市防御",
+                    "market_regime_key": "bear",
+                    "market_regime_info": {"regime_key": "bear", "regime_label": "熊市防御", "max_positions": 2, "breadth_ma60_pct": 0.0},
+                    "suggested_total_position": "15% ~ 30%（熊市防御半仓）",
+                    "index_ma10_ok": True,
+                },
+            }
+            (out_dir / "muse_report_20261201.json").write_text(json.dumps(prev_payload, ensure_ascii=False), encoding="utf-8")
+
+            # 模拟接口限频导致宽基 breadth_ma60_pct 为 None、默认落回结构震荡
+            curr_strat = {
+                "market_regime": "结构震荡",
+                "market_regime_key": "osc",
+                "market_regime_info": {"regime_key": "osc", "regime_label": "结构震荡", "max_positions": 3, "breadth_ma60_pct": None},
+                "suggested_total_position": "60% ~ 80%",
+                "index_ma10_ok": None,
+                "reasons": [],
+            }
+            trans = radar.detect_regime_transition(out_dir, "20261202", curr_strat, index_trend={"breadth_ma60_pct": None})
+            self.assertFalse(trans["changed"])
+            self.assertFalse(trans["ma10_changed"])
+            self.assertEqual(curr_strat["market_regime"], "熊市防御")
+            self.assertEqual(curr_strat["market_regime_key"], "bear")
+            self.assertEqual(curr_strat["suggested_total_position"], "15% ~ 30%（熊市防御半仓）")
+
 
 if __name__ == "__main__":
     unittest.main()
