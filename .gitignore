@@ -1,0 +1,24 @@
+# 敏感配置与个人实盘状态（严禁提交邮箱密码与真实持仓）
+config.json
+holdings_sync_state.json
+.env
+.env.*
+
+# 运行时产物、日志与大体积离线行情缓存
+output/
+*.log
+*.tmp
+
+# Python 缓存与虚拟环境
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# 编辑器与系统文件
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
