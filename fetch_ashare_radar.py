@@ -3283,6 +3283,7 @@ def compute_etf_overlay_plan(
             "category": cat,
             "is_t0": bool(meta.get("is_t0", True)),
             "is_qdii": is_qdii,
+            "alternatives": [str(a).zfill(6) for a in (meta.get("alternatives") or [])],
             "close": round(close, 3),
             "pct_chg": pct_chg,
             "ma20": round(ma20, 3),
@@ -3302,7 +3303,9 @@ def compute_etf_overlay_plan(
     runner_up = qual_list[1] if len(qual_list) >= 2 else None
 
     if target:
-        qdii_warn = f"（下单前核对IOPV溢价率≤{max_premium_pct:.0f}%，超限则顺延备选）" if target["is_qdii"] else "（无QDII溢价风险）"
+        alts = target.get("alternatives") or []
+        alt_str = f"；同指数低溢价替代：{'/'.join(alts)}" if alts else ""
+        qdii_warn = f"（下单前核对IOPV溢价率≤{max_premium_pct:.0f}%{alt_str}）" if target["is_qdii"] else f"（无QDII溢价风险{alt_str}）"
         action_summary = (
             f"停泊首选 **{target['name']}({target['code']})** [20日动量 {target['mom20_pct']:+.2f}% ｜ "
             f"现价 {target['close']:.3f} ｜ 守MA20({target['ma20']:.3f})/MA60({target['ma60']:.3f})]{qdii_warn}"
@@ -4593,7 +4596,8 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
                 f"守MA20({tgt['ma20']:.3f})/MA60({tgt['ma60']:.3f}) ｜ {tgt['order_hint']}"
             )
             if tgt.get("is_qdii"):
-                txt.append(f"  ⚠️ 跨境QDII提醒：买入前确认IOPV溢价率≤{etf_ov.get('max_premium_pct', 3.0):.0f}%，超限顺延备选")
+                alts_s = (" ｜ 同类替代：" + "/".join(tgt["alternatives"])) if tgt.get("alternatives") else ""
+                txt.append(f"  ⚠️ 跨境QDII提醒：买入前确认IOPV溢价率≤{etf_ov.get('max_premium_pct', 3.0):.0f}%{alts_s}")
         else:
             txt.append("- 五宝均破MA20/MA60或动量≤0，闲置资金全部退守货币ETF/现金")
         txt.append(f"- 打底现金：{etf_ov.get('cash_park_hint', '')}")
@@ -4952,8 +4956,9 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
     if etf_ov.get("enabled") and etf_ov.get("items"):
         tgt = etf_ov.get("target")
         if tgt:
+            alts_html = (" · 同类替代：" + "/".join(tgt["alternatives"])) if tgt.get("alternatives") else ""
             qdii_note = (
-                f'<div style="font-size:11px;color:#B45309;margin-top:6px;">⚠️ 跨境QDII：下单前核对IOPV溢价率 ≤ {etf_ov.get("max_premium_pct", 3.0):.0f}%，超限顺延备选</div>'
+                f'<div style="font-size:11px;color:#B45309;margin-top:6px;">⚠️ 跨境QDII：核对IOPV溢价率 ≤ {etf_ov.get("max_premium_pct", 3.0):.0f}%{esc(alts_html)}</div>'
                 if tgt.get("is_qdii")
                 else ""
             )

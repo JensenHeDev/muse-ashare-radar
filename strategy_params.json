@@ -76,11 +76,11 @@
     "max_premium_pct": 3.0,
     "cash_park_hint": "剩余闲置现金建议停泊场内货币ETF(511990/511880, T+0)或1天期逆回购",
     "pool": [
-      {"code": "518880", "name": "黄金ETF", "category": "商品避险", "is_t0": true, "is_qdii": false},
-      {"code": "513100", "name": "纳指ETF", "category": "美股科技", "is_t0": true, "is_qdii": true},
-      {"code": "513500", "name": "标普500ETF", "category": "美股宽基", "is_t0": true, "is_qdii": true},
-      {"code": "159920", "name": "恒生ETF", "category": "港股宽基", "is_t0": true, "is_qdii": true},
-      {"code": "513050", "name": "中概互联ETF", "category": "港美中概", "is_t0": true, "is_qdii": true}
+      {"code": "518880", "name": "黄金ETF", "category": "商品避险", "is_t0": true, "is_qdii": false, "alternatives": ["159934", "159937", "518800"]},
+      {"code": "513100", "name": "纳指ETF", "category": "美股科技", "is_t0": true, "is_qdii": true, "alternatives": ["159941", "513300", "159632", "513110"]},
+      {"code": "513500", "name": "标普500ETF", "category": "美股宽基", "is_t0": true, "is_qdii": true, "alternatives": ["159655", "159612", "513650"]},
+      {"code": "159920", "name": "恒生ETF", "category": "港股宽基", "is_t0": true, "is_qdii": true, "alternatives": ["513660", "513600"]},
+      {"code": "513050", "name": "中概互联ETF", "category": "港美中概", "is_t0": true, "is_qdii": true, "alternatives": ["159605", "159607"]}
     ]
   },
   "seasonal_calendar": [
