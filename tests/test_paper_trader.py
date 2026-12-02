@@ -179,6 +179,37 @@ class TestPaperTrader(unittest.TestCase):
         snap_empty = {"equity": 65000.0, "cash": 65000.0, "total_return_pct": 0.0, "today_events": []}
         self.assertFalse(pt.send_tail_alert_email(snap_empty, "2026-12-02"))
 
+    def test_v40_etf_overlay_buy_cash_release_and_ma60_exit(self):
+        with tempfile.TemporaryDirectory() as td:
+            pp = Path(td) / "paper_account.json"
+            params = radar.load_strategy_params(radar.BASE_DIR)
+            strategy = {
+                "env_grade": "进攻窗口",
+                "index_ma10_ok": True,
+                "market_regime_info": {"regime_key": "osc", "regime_label": "结构震荡", "max_positions": 3, "slot_mult": 1.0, "tp_rr": 2.0, "tp_full_exit": False, "trailing_ma": "MA5", "max_hold_days": 10},
+            }
+            etf_ov_day1 = {
+                "enabled": True,
+                "target": {"code": "518880", "name": "黄金ETF", "close": 6.0, "ma20": 5.8, "ma60": 5.5, "mom20_pct": 5.2},
+                "items": [{"code": "518880", "qualified": True}],
+            }
+            # Day 1: 写入明日 ETF 停泊计划
+            pt.settle_post_close("2026-12-01", {"items": []}, strategy, params=params, paper_path=pp, bar_provider=lambda c, d: None, etf_overlay=etf_ov_day1)
+
+            # Day 2: 按 50% 闲置现金买入黄金ETF，然后写入明日 ETF 破位退出信号
+            bars_d2 = {"518880": {"date": "2026-12-02", "open": 6.0, "high": 6.1, "low": 5.95, "close": 6.05, "prev_close": 6.0}}
+            etf_ov_day2_exit = {"enabled": True, "target": None, "items": [{"code": "518880", "qualified": False}]}
+            snap2 = pt.settle_post_close("2026-12-02", {"items": []}, strategy, params=params, paper_path=pp, bar_provider=lambda c, d: bars_d2.get(c), etf_overlay=etf_ov_day2_exit)
+            self.assertIsNotNone(snap2["etf_position"])
+            self.assertEqual(snap2["etf_position"]["code"], "518880")
+            self.assertGreater(snap2["etf_position"]["shares"], 0)
+
+            # Day 3: 黄金ETF 破位自动全部卖出回笼现金
+            bars_d3 = {"518880": {"date": "2026-12-03", "open": 6.1, "high": 6.15, "low": 6.0, "close": 6.05, "prev_close": 6.05}}
+            snap3 = pt.settle_post_close("2026-12-03", {"items": []}, strategy, params=params, paper_path=pp, bar_provider=lambda c, d: bars_d3.get(c), etf_overlay=etf_ov_day2_exit)
+            self.assertIsNone(snap3["etf_position"])
+            self.assertTrue(any(e["action"] == "ETF_SELL" for e in snap3["today_events"]))
+
 
 if __name__ == "__main__":
     unittest.main()

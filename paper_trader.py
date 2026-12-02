@@ -77,7 +77,7 @@ def _to_tx_symbol(code: str) -> str:
     if c.startswith(("sh", "sz", "bj")):
         return c
     c = c.zfill(6)
-    if c.startswith(("6", "9")):
+    if c.startswith(("5", "6", "9")):
         return f"sh{c}"
     if c.startswith(("4", "8")):
         return f"bj{c}"
@@ -233,7 +233,9 @@ def create_empty_account(initial_capital: float = 65000.0, start_date: str = "")
         "last_settled_date": "",
         "tail_locked_date": "",
         "positions": {},
+        "etf_position": None,
         "pending_orders": [],
+        "pending_etf_order": None,
         "trades": [],
         "equity_curve": [
             {"date": td, "equity": cap, "cash": cap, "market_value": 0.0, "positions_count": 0}
@@ -311,6 +313,155 @@ def build_pending_orders_from_candidates(
             "env_grade": str(strat.get("env_grade") or candidates.get("env_grade") or "结构震荡"),
         })
     return orders
+
+
+def calc_etf_fee(amount: float) -> float:
+    """ETF 免印花税，仅双边佣金（0.025%，最低 5 元）。"""
+    return round(max(5.0, amount * 0.00025), 2)
+
+
+def build_pending_etf_order(etf_overlay: dict[str, Any] | None, trade_date: str) -> dict[str, Any] | None:
+    """将今日盘后 v4.0 T+0 ETF 轮动计划打包为明日待执行指令（零未来函数）。"""
+    if not etf_overlay or not etf_overlay.get("enabled"):
+        return None
+    td = _norm_date(trade_date)
+    tgt = etf_overlay.get("target")
+    qual_codes = [str(it["code"]).zfill(6) for it in (etf_overlay.get("items") or []) if it.get("qualified")]
+    return {
+        "signal_date": td,
+        "qualified_codes": qual_codes,
+        "target": {
+            "code": str(tgt["code"]).zfill(6),
+            "name": str(tgt.get("name") or tgt["code"]),
+            "close": float(tgt.get("close") or 0.0),
+            "ma20": float(tgt.get("ma20") or 0.0),
+            "ma60": float(tgt.get("ma60") or 0.0),
+            "mom20_pct": float(tgt.get("mom20_pct") or 0.0),
+        } if tgt else None,
+    }
+
+
+def _sell_etf_position(
+    account: dict[str, Any],
+    sell_shares: int,
+    raw_price: float,
+    today: str,
+    reason: str,
+    slippage: float = 0.0005,
+) -> dict[str, Any] | None:
+    ep = account.get("etf_position")
+    if not ep or sell_shares <= 0:
+        return None
+    sh = (min(int(sell_shares), int(ep["shares"])) // 100) * 100
+    if sh < 100:
+        return None
+    sell_p = round(raw_price * (1.0 - slippage), 3)
+    proceeds = sell_p * sh
+    fee = calc_etf_fee(proceeds)
+    part_cost = float(ep["cost_basis"]) * (sh / int(ep["shares"]))
+    pnl_yuan = round((proceeds - fee) - part_cost, 2)
+    pnl_pct = round(((proceeds - fee) / part_cost - 1.0) * 100.0, 2) if part_cost > 0 else 0.0
+    account["cash"] = round(float(account["cash"]) + (proceeds - fee), 2)
+    ev = {
+        "date": today,
+        "action": "ETF_SELL",
+        "code": ep["code"],
+        "name": ep.get("name", ep["code"]),
+        "price": sell_p,
+        "shares": sh,
+        "amount_yuan": round(proceeds, 2),
+        "fee_yuan": fee,
+        "pnl_yuan": pnl_yuan,
+        "pnl_pct": pnl_pct,
+        "reason": reason,
+        "hold_days": int(ep.get("hold_days", 0)),
+        "mode": "v4.0 T+0 ETF轮动",
+    }
+    account.setdefault("trades", []).append(ev)
+    ep["shares"] = int(ep["shares"]) - sh
+    ep["cost_basis"] = round(float(ep["cost_basis"]) - part_cost, 2)
+    if ep["shares"] <= 0:
+        account["etf_position"] = None
+    return ev
+
+
+def _execute_pending_etf(
+    account: dict[str, Any],
+    today: str,
+    cfg: dict[str, Any],
+    bar_provider: Callable[[str, str], dict[str, Any] | None],
+    slippage: float = 0.0005,
+) -> list[dict[str, Any]]:
+    ecfg = cfg.get("etf_overlay") or {}
+    if not ecfg.get("enabled", False):
+        return []
+    pending = account.get("pending_etf_order")
+    if not pending or _norm_date(pending.get("signal_date", "")) >= today:
+        return []
+
+    events: list[dict[str, Any]] = []
+    qual_codes = set(pending.get("qualified_codes") or [])
+    tgt = pending.get("target")
+    rebalance_days = int(ecfg.get("rebalance_days", 5))
+    idle_alloc_pct = float(ecfg.get("idle_alloc_pct", 0.50))
+    min_order_yuan = float(ecfg.get("min_order_yuan", 3000.0))
+
+    ep = account.get("etf_position")
+    if ep is not None:
+        if ep.get("last_counted_date") != today:
+            ep["hold_days"] = int(ep.get("hold_days", 0)) + 1
+            ep["last_counted_date"] = today
+        held_code = str(ep["code"]).zfill(6)
+        need_exit = (tgt is None) or (held_code not in qual_codes)
+        need_rotate = (tgt is not None) and (tgt["code"] != held_code) and (int(ep.get("hold_days", 0)) >= rebalance_days)
+        if need_exit or need_rotate:
+            bar = bar_provider(held_code, today)
+            if bar:
+                rsn = "ETF破MA20/MA60退出" if need_exit else f"ETF动量换强->{tgt['name']}"
+                ev = _sell_etf_position(account, int(ep["shares"]), float(bar["open"]), today, rsn, slippage=slippage)
+                if ev:
+                    events.append(ev)
+
+    if account.get("etf_position") is None and tgt is not None:
+        tcode = str(tgt["code"]).zfill(6)
+        bar = bar_provider(tcode, today)
+        if bar:
+            buy_p = round(float(bar["open"]) * (1.0 + slippage), 3)
+            budget = float(account["cash"]) * idle_alloc_pct
+            lots = int(budget // (buy_p * 100.0)) if (buy_p > 0 and budget >= min_order_yuan) else 0
+            if lots >= 1:
+                sh = lots * 100
+                amt = buy_p * sh
+                fee = calc_etf_fee(amt)
+                if amt + fee <= float(account["cash"]):
+                    account["cash"] = round(float(account["cash"]) - (amt + fee), 2)
+                    account["etf_position"] = {
+                        "code": tcode,
+                        "name": tgt.get("name", tcode),
+                        "buy_date": today,
+                        "buy_price": buy_p,
+                        "shares": sh,
+                        "cost_basis": round(amt + fee, 2),
+                        "hold_days": 0,
+                        "last_counted_date": today,
+                        "last_price": round(float(bar["close"]), 3),
+                        "last_date": today,
+                    }
+                    ev = {
+                        "date": today,
+                        "action": "ETF_BUY",
+                        "code": tcode,
+                        "name": tgt.get("name", tcode),
+                        "price": buy_p,
+                        "shares": sh,
+                        "amount_yuan": round(amt, 2),
+                        "fee_yuan": fee,
+                        "reason": f"闲置现金停泊(20日动量{tgt.get('mom20_pct', 0):+.1f}%)",
+                        "mode": "v4.0 T+0 ETF轮动",
+                    }
+                    account.setdefault("trades", []).append(ev)
+                    events.append(ev)
+    return events
 
 
 def _sell_position(
@@ -553,6 +704,22 @@ def _execute_pending_buys(
         if fill_p <= stop_ref:
             continue
 
+        # 若持有 T+0 ETF 且可用现金不足 slot_budget，先盘中秒卖所需 ETF 释放现金给主策略
+        need_lots_pre = int(slot_budget // (fill_p * 100.0))
+        if need_lots_pre >= 1 and account.get("etf_position") is not None:
+            need_amt_pre = fill_p * need_lots_pre * 100.0 + calc_fee(fill_p * need_lots_pre * 100.0, is_sell=False)
+            if float(account["cash"]) < need_amt_pre:
+                ep = account["etf_position"]
+                ebar = bar_provider(str(ep["code"]).zfill(6), today)
+                if ebar:
+                    epx = float(ebar["open"]) * (1.0 - slippage)
+                    if epx > 0:
+                        shortfall = (need_amt_pre - float(account["cash"])) * 1.02
+                        sell_sh = (int(shortfall // (epx * 100.0)) + 1) * 100
+                        ev_etf = _sell_etf_position(account, sell_sh, float(ebar["open"]), today, "释放现金买个股", slippage=slippage)
+                        if ev_etf:
+                            events.append(ev_etf)
+
         budget = min(float(account["cash"]) * 0.995, slot_budget)
         lots = int(budget // (fill_p * 100.0))
         if lots < 1:
@@ -625,6 +792,15 @@ def _mark_to_market(
         px = float(pos.get("last_price") or pos["buy_price"])
         mkt_val += px * int(pos["shares"])
 
+    ep = account.get("etf_position")
+    if ep is not None:
+        if bar_provider is not None and ep.get("last_date") != today:
+            ebar = bar_provider(str(ep["code"]).zfill(6), today)
+            if ebar:
+                ep["last_price"] = round(float(ebar["close"]), 3)
+                ep["last_date"] = today
+        mkt_val += float(ep.get("last_price") or ep["buy_price"]) * int(ep["shares"])
+
     cash = round(float(account["cash"]), 2)
     mkt_val = round(mkt_val, 2)
     eq = round(cash + mkt_val, 2)
@@ -687,6 +863,27 @@ def build_paper_snapshot(
             "hold_days": int(p.get("hold_days", 0)),
         })
 
+    etf_pos_snap = None
+    ep = account.get("etf_position")
+    if ep is not None:
+        epx = float(ep.get("last_price") or ep["buy_price"])
+        esh = int(ep["shares"])
+        emv = round(epx * esh, 2)
+        mkt_val += emv
+        ec = float(ep.get("cost_basis") or (ep["buy_price"] * esh))
+        etf_pos_snap = {
+            "code": ep["code"],
+            "name": ep.get("name", ep["code"]),
+            "buy_date": ep.get("buy_date", ""),
+            "buy_price": ep["buy_price"],
+            "last_price": epx,
+            "shares": esh,
+            "market_value": emv,
+            "pnl_yuan": round(emv - ec, 2),
+            "pnl_pct": round((emv / ec - 1.0) * 100.0, 2) if ec > 0 else 0.0,
+            "hold_days": int(ep.get("hold_days", 0)),
+        }
+
     eq = round(cash + mkt_val, 2)
     tot_ret = round((eq / init_cap - 1.0) * 100.0, 2) if init_cap > 0 else 0.0
     net_pnl = round(eq - init_cap, 2)
@@ -724,7 +921,9 @@ def build_paper_snapshot(
         "closed_trades_count": len(sell_trades),
         "win_rate_pct": win_rate,
         "positions": pos_list,
+        "etf_position": etf_pos_snap,
         "pending_orders": account.get("pending_orders") or [],
+        "pending_etf_order": account.get("pending_etf_order"),
         "today_events": today_events or [],
         "recent_trades": (account.get("trades") or [])[-6:],
         "mode_note": mode_note,
@@ -766,11 +965,12 @@ def settle_post_close(
     params: dict[str, Any] | None = None,
     paper_path: Path = DEFAULT_PAPER_PATH,
     bar_provider: Callable[[str, str], dict[str, Any] | None] = fetch_bar_for_date,
+    etf_overlay: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """
     17:15 盘后终版自动结算：
-    - 若当日已做过 14:50 尾盘锁价，则不重跑持仓卖出判定，仅核销昨日低吸挂单 + 更新收盘净值 + 写入明日新挂单；
-    - 若当日未做 14:50 锁价，则自动以收盘价兜底完成持仓管理 + 昨日挂单核销 + 写入明日新挂单；
+    - 若当日已做过 14:50 尾盘锁价，则不重跑持仓卖出判定，仅核销昨日低吸挂单 + 闲置现金 T+0 ETF 轮动 + 更新收盘净值 + 写入明日新挂单；
+    - 若当日未做 14:50 锁价，则自动以收盘价兜底完成持仓管理 + 昨日挂单核销 + T+0 ETF 轮动 + 写入明日新挂单；
     - 同日多次运行严格幂等，绝不重复交易。
     """
     td = _norm_date(trade_date)
@@ -778,10 +978,13 @@ def settle_post_close(
     init_cap = float(cfg.get("reference_capital_yuan", 65000.0))
     account = load_paper_account(paper_path, initial_capital=init_cap)
     new_orders = build_pending_orders_from_candidates(candidates, strategy, td)
+    new_etf_order = build_pending_etf_order(etf_overlay, td)
 
     if account.get("last_settled_date") == td:
-        # 幂等：同日重跑不重复交易，只刷新明日待挂单
+        # 幂等：同日重跑不重复交易，只刷新明日待挂单与明日 ETF 轮动计划
         account["pending_orders"] = new_orders
+        if new_etf_order is not None:
+            account["pending_etf_order"] = new_etf_order
         save_paper_account(account, paper_path)
         todays = [t for t in account.get("trades", []) if t.get("date") == td]
         return build_paper_snapshot(account, todays, mode_note=f"{td} 盘后已结算（幂等刷新明日挂单 {len(new_orders)} 笔）")
@@ -797,14 +1000,20 @@ def settle_post_close(
     else:
         events.extend([t for t in account.get("trades", []) if t.get("date") == td and t.get("action") == "SELL"])
 
-    # 核销昨日盘后挂单（盘中条件单）
+    # 核销昨日盘后个股挂单（盘中条件单；现金不足时自动秒卖 T+0 ETF 释放现金）
     buy_events = _execute_pending_buys(account, td, cfg, bar_provider)
     events.extend(buy_events)
+
+    # 执行昨日盘后 v4.0 T+0 ETF 闲置现金轮动指令
+    etf_events = _execute_pending_etf(account, td, cfg, bar_provider)
+    events.extend(etf_events)
 
     # 盘后市值重估与净值记录
     _mark_to_market(account, td, bar_provider=bar_provider, record_curve=True)
     account["last_settled_date"] = td
     account["pending_orders"] = new_orders
+    if new_etf_order is not None:
+        account["pending_etf_order"] = new_etf_order
     save_paper_account(account, paper_path)
 
     mode_str = (

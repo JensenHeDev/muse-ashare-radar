@@ -250,7 +250,7 @@ def to_tx_symbol(code: str) -> str:
     if c.startswith(("sh", "sz", "bj")):
         return c
     c = c.zfill(6)
-    if c.startswith(("6", "9")):
+    if c.startswith(("5", "6", "9")):
         return f"sh{c}"
     if c.startswith(("4", "8")):
         return f"bj{c}"
@@ -2402,7 +2402,7 @@ def evaluate_strategy_signals(
         strategy_focus = "上证位于MA10下方，按回测铁律暂停开新仓，仅维护已有持仓止盈止损。"
 
     return {
-        "model_name": "Muse·回澜 v3.3（主线趋势低吸 + 动态ATR止盈止损）",
+        "model_name": "Muse·回澜 v4.0（主线趋势低吸 + 动态ATR + T+0 ETF轮动）",
         "env_score": score,
         "env_grade": env_grade,
         "market_regime": regime_info["regime_label"],
@@ -3177,6 +3177,157 @@ def screen_mainline_candidates(
     return out
 
 
+def compute_etf_overlay_plan(
+    trade_date: str,
+    params: dict[str, Any] | None = None,
+    available_cash: float | None = None,
+) -> dict[str, Any]:
+    """
+    Muse·回澜 v4.0 副核：T+0 五宝（黄金/纳指/标普500/恒生/中概互联）闲置现金跨资产轮动计划。
+    规则：严格 MA20 + MA60 斜率向上 + 20日动量 > 0，取动量第 1 名停泊 50% 闲置现金；全不达标则空仓持币。
+    """
+    cfg = params or load_strategy_params(BASE_DIR)
+    ecfg = cfg.get("etf_overlay") or {}
+    if not ecfg.get("enabled", False):
+        return {"enabled": False, "target": None, "runner_up": None, "items": [], "action_summary": "未启用"}
+
+    pool_cfg = ecfg.get("pool") or []
+    idle_alloc_pct = float(ecfg.get("idle_alloc_pct", 0.50))
+    min_order_yuan = float(ecfg.get("min_order_yuan", 3000.0))
+    rebalance_days = int(ecfg.get("rebalance_days", 5))
+    mom_days = int(ecfg.get("mom_days", 20))
+    max_premium_pct = float(ecfg.get("max_premium_pct", 3.0))
+    cash_park_hint = str(ecfg.get("cash_park_hint") or "剩余闲置现金建议停泊场内货币ETF(511990/511880, T+0)")
+    ref_cap = float(cfg.get("reference_capital_yuan", 65000.0))
+    eff_cash = float(available_cash) if available_cash is not None else ref_cap
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    kline_map: dict[str, pd.DataFrame | None] = {}
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        futs = {ex.submit(fetch_tencent_qfq_kline, str(item["code"]).zfill(6), 90): str(item["code"]).zfill(6) for item in pool_cfg if item.get("code")}
+        for fut, code_k in futs.items():
+            try:
+                kline_map[code_k] = fut.result()
+            except Exception:
+                kline_map[code_k] = None
+
+    # 兜底：若 web.ifzq.gtimg.cn 短时限流/501，自动回退到本地 etf_cache_2020_2026.json + 腾讯 qt 实时快照
+    missing_codes = [c for c, df in kline_map.items() if df is None or len(df) < 70]
+    if missing_codes:
+        etf_cache_fp = BASE_DIR / "output" / "cache" / "etf_cache_2020_2026.json"
+        if etf_cache_fp.exists():
+            try:
+                raw_ec = json.loads(etf_cache_fp.read_text(encoding="utf-8"))
+                tx_q = fetch_tencent_quotes([to_tx_symbol(c) for c in missing_codes])
+                td_iso = f"{trade_date[:4]}-{trade_date[4:6]}-{trade_date[6:8]}" if len(trade_date) == 8 else trade_date
+                for c in missing_codes:
+                    rows = (raw_ec.get(c) or {}).get("rows") or []
+                    if len(rows) >= 70:
+                        tail = rows[-90:]
+                        parsed = [
+                            {"date": str(r[0]), "open": float(r[1]), "close": float(r[2]), "high": float(r[3]), "low": float(r[4]), "volume": float(r[5])}
+                            for r in tail if len(r) >= 6
+                        ]
+                        q = tx_q.get(to_tx_symbol(c)) or {}
+                        q_close = safe_float(q.get("close"))
+                        if q_close and q_close > 0 and parsed and parsed[-1]["date"] < td_iso:
+                            parsed.append({"date": td_iso, "open": q_close, "close": q_close, "high": q_close, "low": q_close, "volume": 0.0})
+                        kline_map[c] = pd.DataFrame(parsed)
+            except Exception:
+                pass
+
+    items: list[dict[str, Any]] = []
+    errors: list[str] = []
+    for meta in pool_cfg:
+        code = str(meta.get("code") or "").zfill(6)
+        name = str(meta.get("name") or code)
+        cat = str(meta.get("category") or "T+0 ETF")
+        is_qdii = bool(meta.get("is_qdii", False))
+        df = kline_map.get(code)
+        if df is None or len(df) < 70:
+            errors.append(f"{name}({code}) 日K不足")
+            continue
+        closes = df["close"].astype(float)
+        close = float(closes.iloc[-1])
+        prev_c = float(closes.iloc[-2]) if len(closes) >= 2 else close
+        pct_chg = round((close / prev_c - 1.0) * 100.0, 2) if prev_c > 0 else 0.0
+        ma20 = float(closes.tail(20).mean())
+        ma60_s = closes.rolling(60).mean()
+        ma60 = float(ma60_s.iloc[-1])
+        ma60_prev10 = float(ma60_s.iloc[-11]) if len(closes) >= 70 else float("nan")
+        ma60_up = (not np.isnan(ma60_prev10)) and (ma60 > ma60_prev10)
+        base_mom_c = float(closes.iloc[-(mom_days + 1)]) if len(closes) > mom_days else float(closes.iloc[0])
+        mom20 = round((close / base_mom_c - 1.0) * 100.0, 2) if base_mom_c > 0 else 0.0
+
+        above_ma20 = close >= ma20
+        above_ma60 = close >= ma60
+        qualified = above_ma20 and above_ma60 and ma60_up and (mom20 > 0)
+        missing = []
+        if not above_ma20:
+            missing.append("破MA20")
+        if not above_ma60:
+            missing.append("破MA60")
+        if not ma60_up:
+            missing.append("MA60向下")
+        if mom20 <= 0:
+            missing.append("动量≤0")
+
+        budget = eff_cash * idle_alloc_pct
+        lots = int(budget // (close * 100.0)) if (close > 0 and budget >= min_order_yuan) else 0
+        shares = lots * 100
+        amt_yuan = round(shares * close, 2)
+        items.append({
+            "code": code,
+            "name": name,
+            "category": cat,
+            "is_t0": bool(meta.get("is_t0", True)),
+            "is_qdii": is_qdii,
+            "close": round(close, 3),
+            "pct_chg": pct_chg,
+            "ma20": round(ma20, 3),
+            "ma60": round(ma60, 3),
+            "ma60_up": ma60_up,
+            "mom20_pct": mom20,
+            "qualified": qualified,
+            "status_note": "达标(MA20+MA60多头)" if qualified else ("未达标: " + "/".join(missing)),
+            "suggested_shares": shares,
+            "suggested_amount_yuan": amt_yuan,
+            "order_hint": f"参考{lots}手({shares}份≈{amt_yuan/10000:.2f}万)" if lots >= 1 else "闲置现金不足起投线",
+        })
+
+    items.sort(key=lambda x: (x["qualified"], x["mom20_pct"]), reverse=True)
+    qual_list = [x for x in items if x["qualified"]]
+    target = qual_list[0] if qual_list else None
+    runner_up = qual_list[1] if len(qual_list) >= 2 else None
+
+    if target:
+        qdii_warn = f"（下单前核对IOPV溢价率≤{max_premium_pct:.0f}%，超限则顺延备选）" if target["is_qdii"] else "（无QDII溢价风险）"
+        action_summary = (
+            f"停泊首选 **{target['name']}({target['code']})** [20日动量 {target['mom20_pct']:+.2f}% ｜ "
+            f"现价 {target['close']:.3f} ｜ 守MA20({target['ma20']:.3f})/MA60({target['ma60']:.3f})]{qdii_warn}"
+        )
+    else:
+        action_summary = "五宝全部未达标（破MA20/MA60或动量≤0），明日闲置资金全部空仓退守货币ETF/现金"
+
+    return {
+        "enabled": True,
+        "trade_date": trade_date,
+        "name": str(ecfg.get("name") or "T+0五宝闲置现金跨资产轮动"),
+        "idle_alloc_pct": idle_alloc_pct,
+        "rebalance_days": rebalance_days,
+        "max_premium_pct": max_premium_pct,
+        "cash_park_hint": cash_park_hint,
+        "available_cash_ref": round(eff_cash, 2),
+        "qualified_count": len(qual_list),
+        "target": target,
+        "runner_up": runner_up,
+        "items": items,
+        "action_summary": action_summary,
+        "errors": errors,
+    }
+
+
 # ---------------------------------------------------------------------------
 # 生成 Muse Space 专用 Markdown 报告
 # ---------------------------------------------------------------------------
@@ -3467,6 +3618,23 @@ def render_markdown_report(payload: dict[str, Any]) -> str:
             for sg in (evo.get("suggestions") or []):
                 lines.append(f"- 优化追踪：{sg}")
             lines.append("")
+
+    etf_ov = payload.get("etf_overlay") or {}
+    if etf_ov.get("enabled") and etf_ov.get("items"):
+        lines.append(f"## 六、v4.0 闲置现金 T+0 ETF 跨资产轮动（{etf_ov.get('qualified_count', 0)}/5 达标｜闲置投入 {int(etf_ov.get('idle_alloc_pct', 0.5)*100)}%）")
+        lines.append(f"- 执行结论：{etf_ov.get('action_summary', '')}")
+        if etf_ov.get("runner_up"):
+            ru = etf_ov["runner_up"]
+            lines.append(f"- 溢价超限顺延备选：**{ru['name']}({ru['code']})**（20日动量 {ru['mom20_pct']:+.2f}% ｜ 现价 {ru['close']:.3f}）")
+        lines.append(f"- 现金打底纪律：{etf_ov.get('cash_park_hint', '')}；主策略触发个股买入时，盘中秒卖 T+0 ETF 优先给个股腾现金。")
+        for it in etf_ov["items"]:
+            mark = "✅" if it.get("qualified") else "⏸"
+            ord_s = f" ｜ {it['order_hint']}" if (it.get("qualified") and etf_ov.get("target") and it["code"] == etf_ov["target"]["code"]) else ""
+            lines.append(
+                f"  - {mark} **{it['name']} ({it['code']})** [{it['category']}]：现价 {it['close']:.3f} ({fmt_signed(it.get('pct_chg'), 2, '%')}) ｜ "
+                f"20日动量 **{it['mom20_pct']:+.2f}%** ｜ MA20 {it['ma20']:.3f} / MA60 {it['ma60']:.3f} ｜ {it['status_note']}{ord_s}"
+            )
+        lines.append("")
 
     paper = payload.get("paper_account") or {}
     if paper and paper.get("equity") is not None:
@@ -4152,7 +4320,7 @@ def render_html_report(payload: dict[str, Any], compact_archive: bool = False) -
   <div style="max-width:640px;margin:0 auto;padding:12px;">
     <!-- 顶部战报头：白卡 + 4px 蓝色装饰条 + 深色字，彻底避免 iOS Gmail 深色模式反色糊字，并与红色预警战报视觉区分 -->
     <div style="background-color:#FFFFFF;border:1px solid #E2E8F0;border-top:4px solid #2563EB;border-radius:12px;padding:16px;margin-bottom:12px;">
-      <div style="font-size:11px;font-weight:600;letter-spacing:0.8px;color:#64748B;">MUSE·回澜 V3.3 · 四维共振量化战报</div>
+      <div style="font-size:11px;font-weight:600;letter-spacing:0.8px;color:#64748B;">MUSE·回澜 V4.0 · 四维共振量化战报</div>
       <div style="font-size:20px;font-weight:800;color:#0F172A;margin:6px 0 10px;line-height:1.3;">A 股量化数据包 · {td}（{slot_label}）</div>
       <div style="display:inline-block;background-color:{cycle_bg};border:1px solid {cycle_bd};color:{cycle_fg};font-size:12px;font-weight:600;padding:5px 10px;border-radius:8px;line-height:1.45;">
         情绪周期：{esc(cycle_hint)}
@@ -4371,7 +4539,7 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
         return "#64748B"
 
     # 纯文本版本
-    txt: list[str] = [f"【Muse·回澜 v3.3 交易计划 · {td}】"]
+    txt: list[str] = [f"【Muse·回澜 v4.0 交易计划 · {td}】"]
     if reg_trans.get("changed") or reg_trans.get("ma10_changed"):
         txt.append(f"⚠️ 信号切换：{reg_trans.get('headline', '')}")
         txt.append(f"   立刻执行：{reg_trans.get('action', '')}")
@@ -4403,7 +4571,7 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
                     txt.append(f"  新波段参考：{cs['plan_line']}")
         txt.append("")
 
-    txt.append(f"二、明日 v3.3 候选挂单表（{len(cand_items)} 只）")
+    txt.append(f"二、明日 v4.0 个股候选挂单表（{len(cand_items)} 只）")
     if cand_items:
         for i, c in enumerate(cand_items, 1):
             txt.append(
@@ -4414,6 +4582,22 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
     else:
         txt.append(f"- 今日已扫描 {cands.get('scanned_count', 0)} 只回踩标的，0 只满足全部严格条件，空仓观望。")
     txt.append("")
+
+    etf_ov = payload.get("etf_overlay") or {}
+    if etf_ov.get("enabled") and etf_ov.get("items"):
+        tgt = etf_ov.get("target")
+        txt.append(f"三、v4.0 T+0 闲置现金 ETF 轮动（{etf_ov.get('qualified_count', 0)}/5 达标 · 闲置50%）")
+        if tgt:
+            txt.append(
+                f"- 首选停泊：{tgt['name']}({tgt['code']}) 现价 {tgt['close']:.3f} ｜ 20日动量 {tgt['mom20_pct']:+.2f}% ｜ "
+                f"守MA20({tgt['ma20']:.3f})/MA60({tgt['ma60']:.3f}) ｜ {tgt['order_hint']}"
+            )
+            if tgt.get("is_qdii"):
+                txt.append(f"  ⚠️ 跨境QDII提醒：买入前确认IOPV溢价率≤{etf_ov.get('max_premium_pct', 3.0):.0f}%，超限顺延备选")
+        else:
+            txt.append("- 五宝均破MA20/MA60或动量≤0，闲置资金全部退守货币ETF/现金")
+        txt.append(f"- 打底现金：{etf_ov.get('cash_park_hint', '')}")
+        txt.append("")
 
     if paper and paper.get("equity") is not None:
         init_k = float(paper.get("initial_capital") or 65000.0) / 10000.0
@@ -4764,13 +4948,47 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
         else ""
     )
 
+    etf_section = ""
+    if etf_ov.get("enabled") and etf_ov.get("items"):
+        tgt = etf_ov.get("target")
+        if tgt:
+            qdii_note = (
+                f'<div style="font-size:11px;color:#B45309;margin-top:6px;">⚠️ 跨境QDII：下单前核对IOPV溢价率 ≤ {etf_ov.get("max_premium_pct", 3.0):.0f}%，超限顺延备选</div>'
+                if tgt.get("is_qdii")
+                else ""
+            )
+            etf_body = (
+                f'<div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;padding:11px 12px;margin-top:8px;">'
+                f'<div style="font-size:14px;font-weight:800;color:#065F46;">首选停泊：{esc(tgt["name"])} ({esc(tgt["code"])}) · 20日动量 {tgt["mom20_pct"]:+.2f}%</div>'
+                f'<div style="font-size:12px;color:#334155;margin-top:4px;">现价 {tgt["close"]:.3f} ｜ 守 MA20({tgt["ma20"]:.3f}) / MA60({tgt["ma60"]:.3f}) ｜ {esc(tgt["order_hint"])}</div>'
+                f'{qdii_note}'
+                f'</div>'
+            )
+        else:
+            etf_body = (
+                '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;margin-top:8px;font-size:12px;color:#64748B;">'
+                '五宝全部未达标（破 MA20/MA60 或动量≤0），明日闲置资金全部退守货币ETF/现金'
+                '</div>'
+            )
+        etf_section = f"""
+    <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:16px;margin-bottom:14px;">
+      <table width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="font-size:15px;font-weight:800;color:#0F172A;">闲置现金 T+0 ETF 轮动（{etf_ov.get('qualified_count', 0)}/5 达标）</td>
+          <td style="text-align:right;font-size:11px;color:#64748B;white-space:nowrap;">闲置{int(etf_ov.get('idle_alloc_pct', 0.5)*100)}% · T+0免印花税</td>
+        </tr>
+      </table>
+      {etf_body}
+      <div style="font-size:11px;color:#64748B;margin-top:8px;">💡 {esc(str(etf_ov.get('cash_park_hint', '')))}；个股触发低吸时盘中秒卖 ETF 腾现金。</div>
+    </div>"""
+
     html_text = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><meta name="color-scheme" content="light dark"></head>
 <body style="margin:0;padding:0;background-color:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;color:#0F172A;">
   <div style="max-width:600px;margin:0 auto;padding:14px 12px;">
     <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-top:4px solid {top_bar};border-radius:14px;padding:16px;margin-bottom:14px;">
-      <div style="font-size:10px;font-weight:700;letter-spacing:0.8px;color:#94A3B8;margin-bottom:4px;">MUSE·回澜 V3.3</div>
+      <div style="font-size:10px;font-weight:700;letter-spacing:0.8px;color:#94A3B8;margin-bottom:4px;">MUSE·回澜 V4.0</div>
       <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:12px;">
         <tr>
           <td style="font-size:17px;font-weight:800;color:#0F172A;vertical-align:middle;">明日交易计划 · {esc(td_disp)}</td>
@@ -4814,9 +5032,10 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
       </table>
       {cand_section}
     </div>
+    {etf_section}
     {paper_section}
     <div style="text-align:center;font-size:11px;color:#94A3B8;padding:2px 0 12px;">
-      Muse·回澜 v3.3 · {esc(gen_disp)} · 全量四维数据见同日 [A股复盘]
+      Muse·回澜 v4.0 · {esc(gen_disp)} · 全量四维数据见同日 [A股复盘]
     </div>
   </div>
 </body>
@@ -5010,6 +5229,7 @@ def main() -> int:
     candidates_data["evolution"] = evolution_report
 
     paper_path = output_dir / "paper_account.json"
+    etf_overlay = compute_etf_overlay_plan(trade_date, params=strategy_params)
     if is_intraday:
         paper_snapshot = paper_preview_intraday(trade_date, params=strategy_params, paper_path=paper_path)
     else:
@@ -5019,7 +5239,15 @@ def main() -> int:
             strategy_summary,
             params=strategy_params,
             paper_path=paper_path,
+            etf_overlay=etf_overlay,
         )
+    if paper_snapshot and paper_snapshot.get("cash") is not None:
+        # 用模拟盘真实可用现金刷新参考手数显示
+        etf_overlay = compute_etf_overlay_plan(
+            trade_date,
+            params=strategy_params,
+            available_cash=float(paper_snapshot["cash"]),
+        ) if etf_overlay.get("enabled") else etf_overlay
 
     payload = {
         "trade_date": trade_date,
@@ -5033,6 +5261,7 @@ def main() -> int:
         "concepts": concepts,
         "lhb": lhb,
         "holdings": holdings_analysis,
+        "etf_overlay": etf_overlay,
         "candidates": candidates_data,
         "paper_account": paper_snapshot,
     }

@@ -345,7 +345,7 @@ class TestStrategyEngine(unittest.TestCase):
 
     def test_v33_dynamic_trade_plan_and_lot_sizing(self):
         params = evo.load_strategy_params(ROOT_DIR)
-        self.assertEqual(params["version"], "3.3.0")
+        self.assertEqual(params["version"], "4.0.0")
         osc_regime = radar.classify_market_regime({
             "sh_close": 3150.0, "sh_ma10": 3140.0, "sh_ma20": 3160.0,
             "sh_ma60": 3120.0, "sh_ma60_slope_pct": 0.4, "breadth_ma60_pct": 40.0,
@@ -632,6 +632,40 @@ class TestStrategyEngine(unittest.TestCase):
         self.assertIn("涨停热点行业回踩兜底", res["source_boards"])
         boards_by_code = {it["code"]: it["board"] for it in res["items"]}
         self.assertEqual(boards_by_code.get("600410"), "热点行业[电子信息]")
+
+    def test_v40_etf_overlay_plan_and_rendering(self) -> None:
+        from unittest.mock import patch
+        import pandas as pd
+
+        params = radar.load_strategy_params(radar.BASE_DIR)
+        # 518880 强势多头，513100 次强多头，其余下跌破位
+        df_gold = pd.DataFrame({
+            "date": [f"2026-09-{i:02d}" for i in range(1, 81)],
+            "close": [5.0 + 0.03 * i for i in range(80)],
+        })
+        df_ndx = pd.DataFrame({
+            "date": [f"2026-09-{i:02d}" for i in range(1, 81)],
+            "close": [1.5 + 0.005 * i for i in range(80)],
+        })
+        df_down = pd.DataFrame({
+            "date": [f"2026-09-{i:02d}" for i in range(1, 81)],
+            "close": [2.0 - 0.005 * i for i in range(80)],
+        })
+
+        def fake_kline(code: str, count: int = 90):
+            if code == "518880":
+                return df_gold
+            if code == "513100":
+                return df_ndx
+            return df_down
+
+        with patch.object(radar, "fetch_tencent_qfq_kline", side_effect=fake_kline):
+            plan = radar.compute_etf_overlay_plan("20261202", params=params, available_cash=50000.0)
+        self.assertTrue(plan["enabled"])
+        self.assertEqual(plan["qualified_count"], 2)
+        self.assertEqual(plan["target"]["code"], "518880")
+        self.assertEqual(plan["runner_up"]["code"], "513100")
+        self.assertGreater(plan["target"]["suggested_shares"], 0)
 
 
 if __name__ == "__main__":
