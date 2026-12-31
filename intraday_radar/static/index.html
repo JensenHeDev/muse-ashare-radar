@@ -918,6 +918,72 @@
     color: var(--text-muted);
     font-size: 12px;
   }
+  /* English labels and narrow displays */
+  :lang(en):root { --sidebar-w: 74px; }
+  :lang(en) .nav-btn { width: 62px; }
+  :lang(en) .seal-row { grid-template-columns: 144px 1fr auto; }
+  :lang(en) .nav-btn span { font-size: 11px; }
+  .sidebar { overflow-y: auto; }
+  .sidebar > button, .brand-logo { flex-shrink: 0; }
+  .space-banner > div, .fn-meta, .fn-top, .drawer-hd, .vol-hd-nums { flex-wrap: wrap; }
+  #ladderDiag .pill { white-space: normal; }
+  .modal-card { max-height: 90vh; overflow: auto; overflow-wrap: anywhere; }
+  .drawer-panel { max-height: min(450px, 75vh); }
+  #settings {
+    margin: auto; width: min(370px, 92vw); background: var(--card); color: var(--text);
+    border: 1px solid var(--border-bright); border-radius: 12px; padding: 20px;
+    box-shadow: 0 16px 64px #0008;
+  }
+  #settings::backdrop { background: #030611bc; }
+  #settings h2 { font-size: 17px; }
+  #settings label { color: var(--text-sec); }
+  #settings select {
+    display: block; width: 100%; color: var(--text); background: var(--bg-elev);
+    padding: 10px; margin: 6px 0 12px; border: 1px solid var(--border-bright);
+    border-radius: 6px; font: inherit; cursor: pointer;
+  }
+  #settings p { font-size: 12px; color: var(--text-sec); }
+  @media (max-width: 1080px) {
+    .topbar { flex-wrap: wrap; height: auto; padding: 8px 12px; gap: 6px; }
+    .indices-strip { order: 5; flex: 1 0 100%; padding: 0; }
+    .flow-stage { gap: 20px; padding: 8px; }
+  }
+  @media (max-width: 800px) {
+    .sidebar {
+      width: 100%; height: 56px; position: sticky; flex-direction: row;
+      padding: 4px 6px; justify-content: space-around; border-bottom: 1px solid var(--border);
+    }
+    .brand-logo, .nav-btn { margin: 0; }
+    .sidebar-ver, .sidebar-spacer { display: none; }
+    .main-wrap { margin-left: 0; }
+    .app-shell { display: block; }
+    .view { padding: 10px 8px 82px; }
+    .topbar { position: static; }
+    .flow-stage { grid-template-columns: 1fr; }
+    #flowSvg { display: none; }
+    .flow-col { max-height: 360px; }
+    .seg-tab { min-height: 32px; }
+    .icon-btn { min-height: 32px; }
+    .topbar-right { margin: 0; justify-content: space-between; flex: 1 0 100%; }
+  }
+  @media (max-width: 520px) {
+    .card { padding: 10px; }
+    #waterfallGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .chart-tooltip { max-width: calc(100vw - 20px); }
+    .emo-body { grid-template-columns: 80px minmax(0,1fr); gap: 8px; }
+    .metric-bar-row { grid-template-columns: 70px 1fr auto; gap: 4px; }
+    .seal-row, :lang(en) .seal-row { grid-template-columns: 110px 1fr auto; }
+    .loco-item { grid-template-columns: 1fr auto; }
+    .loco-item > :last-child { grid-column: 1 / -1; }
+    .drawer-hd { padding: 8px; }
+    .data-mode-tag { order: -1; }
+    .mode-badge { flex-wrap: wrap; white-space: normal; }
+    .seg-tabs, #volHeaderBadges { flex-wrap: wrap; }
+    #sbListWrap { overflow-x: auto; }
+    .kpi-mini { padding: 6px 2px; }
+    .kpi-mini .k { white-space: normal; }
+    .card-hd, .flow-header, .quad-toolbar { gap: 6px; }
+  }
 </style>
 </head>
 <body>
@@ -958,6 +1024,12 @@
       <span>风控</span>
     </button>
     <div class="sidebar-spacer"></div>
+    <button id="btnSettings" class="nav-btn" title="设置" aria-haspopup="dialog" aria-controls="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+        <circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/>
+      </svg>
+      <span>设置</span>
+    </button>
     <div class="sidebar-ver">v4.0.1</div>
   </aside>
 
@@ -995,7 +1067,7 @@
           <svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
           <span>刷新</span>
         </button>
-        <button id="btnTts" class="icon-btn" title="重点信号与持仓警戒语音播报">
+        <button id="btnTts" aria-pressed="false" class="icon-btn" title="重点信号与持仓警戒语音播报">
           <span id="ttsIcon"><svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg></span><span id="ttsText">语音关</span>
         </button>
         <span id="wsDot" class="ws-dot warn" title="WebSocket 连接中"></span>
@@ -1337,7 +1409,7 @@
           <input type="checkbox" id="chkFocusOnly" checked />
           <span>仅重点</span>
         </label>
-        <button id="btnCloseDrawer" class="icon-btn" style="height:22px;padding:0 6px;">✕</button>
+        <button aria-label="关闭" id="btnCloseDrawer" class="icon-btn" style="height:22px;padding:0 6px;">✕</button>
       </div>
     </div>
     <div id="drawerBody" class="drawer-body">
@@ -1361,7 +1433,7 @@
         <span id="mStockCode" class="code-copy" style="margin-left:6px;font-size:12px;">000000</span>
         <span id="mStockConcept" class="pill pill-cyan" style="margin-left:6px;">--</span>
       </div>
-      <button id="btnCloseModal" class="icon-btn">✕</button>
+      <button aria-label="关闭" id="btnCloseModal" class="icon-btn">✕</button>
     </div>
     <div class="modal-grid">
       <div class="modal-kv"><div class="k">当前现价 / 涨幅</div><div id="mPrice" class="v">--</div></div>
@@ -1380,8 +1452,24 @@
 </div>
 
 <div id="chartTooltip" class="chart-tooltip"></div>
-<div id="toast" class="toast">已复制</div>
+<div id="toast" role="status" class="toast">已复制</div>
 
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <form method="dialog">
+    <div class="modal-hd">
+      <h2 id="settingsTitle">设置</h2>
+      <button class="icon-btn" aria-label="关闭">✕</button>
+    </div>
+    <label for="language">显示语言</label>
+    <select id="language" autofocus>
+      <option value="auto">跟随浏览器</option>
+      <option value="zh" lang="zh-CN">简体中文</option>
+      <option value="en" lang="en">English</option>
+    </select>
+    <p>当前浏览器会记住你的选择。</p>
+  </form>
+</dialog>
+<script src="/locale.js"></script>
 <script>
 (() => {
   'use strict';
@@ -1420,7 +1508,7 @@
     const clean = String(code || '').trim();
     if (!clean) return;
     if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(clean).then(() => showToast('已复制代码 ' + clean)).catch(() => fallbackCopy(clean));
+      navigator.clipboard.writeText(clean).then(() => showToast(tr('已复制代码') + ' ' + clean)).catch(() => fallbackCopy(clean));
     } else {
       fallbackCopy(clean);
     }
@@ -1432,7 +1520,8 @@
     ta.style.opacity = '0';
     document.body.appendChild(ta);
     ta.select();
-    try { document.execCommand('copy'); showToast('已复制代码 ' + text); } catch (_) {}
+    try { if (!document.execCommand('copy')) throw Error(); showToast(tr('已复制代码') + ' ' + text); }
+    catch (_) { showToast(tr('复制失败，请手动复制')); }
     document.body.removeChild(ta);
   }
 
@@ -1464,28 +1553,59 @@
     animTime: 0
   };
 
+  const { tr, analysis } = RadarLocale;
+  const updateStatic = RadarLocale.bindStatic(document.body);
+  const positionName = name => RadarLocale.language === 'en'
+    ? String(name || '').replace(/\(模拟\)$/, ' (paper)') : name;
+  const flowUnit = () => RadarLocale.language === 'en' ? '×10k' : '万';
+  let connection = 'WebSocket 连接中';
+  function setConnection(key) {
+    connection = key;
+    $('wsDot').title = tr(key);
+    $('wsDot').setAttribute('aria-label', tr(key));
+  }
+
+  function setLanguage(value, save = false) {
+    const saved = RadarLocale.choose(value, save);
+    updateStatic();
+    $('language').value = RadarLocale.preference;
+    $('chartTooltip').style.display = 'none';
+    if (state.ttsEnabled) window.speechSynthesis.cancel();
+    $('toast').classList.remove('show');
+    $('ttsText').textContent = tr(state.ttsEnabled ? '语音开' : '语音关');
+    $('sbChevron').textContent = tr($('sbListWrap').classList.contains('open') ? '▲ 收起' : '▼ 展开');
+    setConnection(connection);
+    if (state.snap) renderSnapshot(state.snap);
+    renderHistoryView();
+    if (state.modalCode) state.redrawModal?.();
+    if (!saved) showToast(tr('无法保存偏好，本次切换仍有效'));
+  }
+
   // ===== TTS Voice Alert =====
   function speak(text) {
     if (!state.ttsEnabled || !('speechSynthesis' in window)) return;
     try {
       const u = new SpeechSynthesisUtterance(text);
-      u.lang = 'zh-CN';
+      u.lang = RadarLocale.language === 'en' ? 'en-US' : 'zh-CN';
+      u.onerror = e => {
+        if (!['canceled', 'interrupted'].includes(e.error)) showToast(tr('语音播报失败'));
+      };
       u.rate = 1.08;
       window.speechSynthesis.speak(u);
-    } catch (_) {}
+    } catch (_) { showToast(tr('语音播报失败')); }
   }
 
   function processVoiceAlerts(snap) {
     const sigItems = arr(snap?.signals?.items);
     const holdings = arr(snap?.holdings);
-    const firstLoad = state.seenSignalIds.size === 0 && state.seenAlertKeys.size === 0;
+    const firstLoad = !state.snap;
 
     sigItems.forEach((s) => {
       const sid = String(s.id || (s.time + '_' + s.code + '_' + s.tag));
       if (!state.seenSignalIds.has(sid)) {
         state.seenSignalIds.add(sid);
         if (!firstLoad && s.is_focus && !s.blocked_by_gate) {
-          speak(`${s.tag || '重点信号'}，${s.name || s.code}，${s.concept || ''}`);
+          speak(`${tr(s.tag || '重点信号')}，${s.name || s.code}，${s.concept || ''}`);
         }
       }
     });
@@ -1497,7 +1617,7 @@
           state.seenAlertKeys.add(key);
           if (!firstLoad) {
             const map = { stop_hit: '触及ATR止损位', stop_near: '临近ATR止损位', r1_reached: '已达1R保本位' };
-            speak(`持仓警戒，${h.name || h.code}，${map[h.alert] || h.alert}`);
+            speak(`${tr('持仓警戒')}，${positionName(h.name) || h.code}，${tr(map[h.alert] || h.alert)}`);
           }
         }
       }
@@ -1527,42 +1647,37 @@
     const mode = reg.mode || 'pullback';
     const badge = $('modeBadge');
     badge.className = 'mode-badge ' + (mode === 'attack' ? 'mode-attack' : mode === 'defend' ? 'mode-defend' : 'mode-pullback');
-    $('modeLabel').textContent = reg.mode_label || (mode === 'attack' ? '进攻' : mode === 'defend' ? '防守切T+0' : '仅回澜低吸');
-    $('regimeLabel').textContent = reg.label || '--';
-    badge.title = reg.mode_reason || '全局风控模式';
+    $('modeLabel').textContent = analysis(reg.mode_label || (mode === 'attack' ? '进攻' : mode === 'defend' ? '防守切T+0' : '仅回澜低吸'));
+    $('regimeLabel').textContent = analysis(reg.label || '--');
+    badge.title = analysis(reg.mode_reason || '全局风控模式');
 
     const emo = snap?.emotion || {};
     const score = num(emo.score, 0);
     $('topEmoScore').textContent = emo.score != null ? Math.round(score) : '--';
     $('topEmoScore').className = 'score mono ' + (score >= 65 ? 'up' : score < 30 ? 'down' : 'amber');
     const gradeEl = $('topEmoGrade');
-    gradeEl.textContent = emo.grade || '--';
+    gradeEl.textContent = analysis(emo.grade || '--');
     gradeEl.className = 'pill ' + (score >= 65 ? 'pill-red' : score < 30 ? 'pill-green' : 'pill-amber');
 
     const dm = snap?.data_mode || 'post_market';
     const dmMap = { live: '盘中实时', post_market: '盘后快照', replay: '历史回放', demo: '离线演示 · 合成数据' };
     const dmEl = $('dataModeTag');
-    dmEl.textContent = dmMap[dm] || dm;
+    dmEl.textContent = analysis(dmMap[dm] || dm);
     dmEl.className = 'data-mode-tag' + (dm === 'live' ? ' live' : dm === 'demo' ? ' demo' : '');
 
-    $('topTimestamp').textContent = (snap?.timestamp || '--:--:--').slice(-8);
+    $('topTimestamp').textContent = String(snap?.timestamp || '').match(/\d{2}:\d{2}:\d{2}/)?.[0] || '--:--:--';
 
     const indices = arr(snap?.indices);
     if (indices.length) {
       $('indicesStrip').innerHTML = indices.map((idx) => {
-        const shortName = String(idx.name || idx.code || '').replace(/指数|成指/g, '').slice(0, 5);
-        return `<div class="idx-chip" title="${esc(idx.name)} (${esc(idx.code)}) 成交 ${num(idx.amount_yi,0).toFixed(0)}亿">
+        const shortName = String(idx.name || idx.code || '');
+        return `<div class="idx-chip" title="${esc(idx.name)} (${esc(idx.code)}) ${tr('成交')} ${num(idx.amount_yi,0).toFixed(0)}${tr('亿')}">
           <span class="name">${esc(shortName)}</span>
           <span class="px mono">${num(idx.price, 0).toFixed(2)}</span>
           <span class="pct mono ${clsPct(idx.pct)}">${fmtPct(idx.pct)}</span>
         </div>`;
       }).join('');
     }
-
-    const cd = Math.max(5, num(snap?.countdown_sec, 15));
-    state.countdownMax = cd;
-    state.countdown = cd;
-    updateCountdownUI();
   }
 
   function updateCountdownUI() {
@@ -1582,7 +1697,7 @@
 
     const grade = e.grade || (score >= 80 ? '热' : score >= 65 ? '暖' : score >= 45 ? '温' : score >= 30 ? '凉' : '冷');
     const gEl = $('thermoGrade');
-    gEl.textContent = grade;
+    gEl.textContent = analysis(grade);
     gEl.className = 'thermo-grade pill ' + (score >= 65 ? 'pill-red' : score < 30 ? 'pill-green' : 'pill-amber');
     $('thermoTiers').querySelectorAll('span').forEach((sp) => {
       sp.classList.toggle('active', sp.dataset.tier === grade);
@@ -1607,7 +1722,7 @@
     const crashC = num(e.crash_count, 0);
     const crashR = num(e.crash_rate_pct, 0);
     $('barCrash').style.width = Math.min(100, crashR * 2.5) + '%';
-    $('valCrash').textContent = `${crashC}只 (${crashR.toFixed(0)}%)`;
+    $('valCrash').textContent = `${crashC}${tr('只')} (${crashR.toFixed(0)}%)`;
     $('valCrash').className = 'metric-bar-val ' + (crashR >= 15 ? 'down' : 'flat');
 
     const zbR = Math.max(0, Math.min(100, num(e.zb_rate_pct, 0)));
@@ -1616,13 +1731,13 @@
     $('valZb').className = 'metric-bar-val ' + (zbR >= 35 ? 'amber' : 'flat');
 
     $('emoMiniStats').innerHTML = `
-      <span>涨停 <strong class="up">${num(e.zt_count, 0)}</strong></span>
-      <span>炸板 <strong class="amber">${num(e.zb_count, 0)}</strong></span>
-      <span>跌停 <strong class="down">${num(e.dt_count, 0)}</strong></span>
-      <span>连板溢价 <strong class="${clsPct(e.lb_premium_pct)}">${fmtPct(e.lb_premium_pct, 1)}</strong></span>
-      <span>首板溢价 <strong class="${clsPct(e.sb_premium_pct)}">${fmtPct(e.sb_premium_pct, 1)}</strong></span>
+      <span>${tr('涨停')} <strong class="up">${num(e.zt_count, 0)}</strong></span>
+      <span>${tr('炸板')} <strong class="amber">${num(e.zb_count, 0)}</strong></span>
+      <span>${tr('跌停')} <strong class="down">${num(e.dt_count, 0)}</strong></span>
+      <span>${tr('连板溢价')} <strong class="${clsPct(e.lb_premium_pct)}">${fmtPct(e.lb_premium_pct, 1)}</strong></span>
+      <span>${tr('首板溢价')} <strong class="${clsPct(e.sb_premium_pct)}">${fmtPct(e.sb_premium_pct, 1)}</strong></span>
     `;
-    $('emoSummary').textContent = e.summary || '盘中情绪指标实时滚动计算中';
+    $('emoSummary').textContent = analysis(e.summary || '盘中情绪指标实时滚动计算中');
 
     drawEmoSparkline(e);
   }
@@ -1636,7 +1751,7 @@
     if (!data.length) {
       ctx.fillStyle = '#64748b';
       ctx.font = '11px sans-serif';
-      ctx.fillText('暂无分时情绪序列', 10, h / 2);
+      ctx.fillText(tr('暂无分时情绪序列'), 10, h / 2);
       return;
     }
     const pad = { l: 28, r: 8, t: 8, b: 16 };
@@ -1699,7 +1814,7 @@
     const avg = num(sb.avg_pct, 0);
     $('sbAvg').textContent = fmtPct(avg);
     $('sbAvg').className = 'v ' + clsPct(avg);
-    $('sbHeaderAvg').textContent = '均溢价 ' + fmtPct(avg);
+    $('sbHeaderAvg').textContent = tr('均溢价') + ' ' + fmtPct(avg);
     $('sbHeaderAvg').className = 'pill mono ' + (avg >= 0 ? 'pill-red' : 'pill-green');
 
     const items = arr(sb.items);
@@ -1710,9 +1825,9 @@
         <td><span class="pill">${esc(it.concept || '--')}</span></td>
         <td class="num-r ${clsPct(it.pct)}">${fmtPct(it.pct)}</td>
         <td class="num-r">${num(it.progress, 0).toFixed(0)}%</td>
-        <td>${it.sealed ? '<span class="pill pill-red">封板</span>' : '<span class="card-sub">交易中</span>'}</td>
+        <td>${it.sealed ? `<span class="pill pill-red">${tr('封板')}</span>` : `<span class="card-sub">${tr('交易中')}</span>`}</td>
       </tr>
-    `).join('') : '<tr><td colspan="5" class="empty-state">暂无昨日首板明细</td></tr>';
+    `).join('') : `<tr><td colspan="5" class="empty-state">${tr('暂无昨日首板明细')}</td></tr>`;
 
     drawSbAreaChart(arr(sb.intraday_series));
   }
@@ -1724,7 +1839,7 @@
     state.sbHoverPts = [];
     if (!series.length) {
       ctx.fillStyle = '#64748b'; ctx.font = '11px sans-serif';
-      ctx.fillText('暂无昨日首板分时溢价序列', 12, h / 2);
+      ctx.fillText(tr('暂无昨日首板分时溢价序列'), 12, h / 2);
       return;
     }
     const pad = { l: 38, r: 10, t: 10, b: 18 };
@@ -1799,15 +1914,15 @@
     const ratio = num(v.ratio, 1);
     const vs10 = num(v.vs_avg10_pct, 0);
     $('volHeaderBadges').innerHTML = `
-      <span class="pill ${ratio >= 1 ? 'pill-red' : 'pill-green'} mono">量能比 ${ratio.toFixed(2)}x</span>
-      <span class="pill mono">10日偏离 ${fmtPct(vs10, 1)}</span>
-      <span class="pill pill-cyan mono">进度 ${num(v.progress_pct, 0).toFixed(0)}%</span>
+      <span class="pill ${ratio >= 1 ? 'pill-red' : 'pill-green'} mono">${tr('量能比')} ${ratio.toFixed(2)}x</span>
+      <span class="pill mono">${tr('10日偏离')} ${fmtPct(vs10, 1)}</span>
+      <span class="pill pill-cyan mono">${tr('进度')} ${num(v.progress_pct, 0).toFixed(0)}%</span>
     `;
-    $('volCurrent').textContent = num(v.current_wy, 0).toFixed(2) + ' 万亿';
-    $('volEst').textContent = `全天预估 ${num(v.est_full_wy, 0).toFixed(2)} 万亿`;
+    $('volCurrent').textContent = num(v.current_wy, 0).toFixed(2) + ' ' + tr('万亿').trim();
+    $('volEst').textContent = `${tr('全天预估')} ${num(v.est_full_wy, 0).toFixed(2)} ${tr('万亿')}`;
     const diff = num(v.diff_yi, 0);
-    $('volDiff').innerHTML = `较昨同期 <strong class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '+' : ''}${diff.toFixed(0)}亿</strong>`;
-    $('volAvg10Lbl').textContent = `10日均量 ${num(v.avg10_wy, 0).toFixed(2)} 万亿`;
+    $('volDiff').innerHTML = `${tr('较昨同期')} <strong class="${diff >= 0 ? 'up' : 'down'}">${diff >= 0 ? '+' : ''}${diff.toFixed(0)}${tr('亿')}</strong>`;
+    $('volAvg10Lbl').textContent = `${tr('10日均量')} ${num(v.avg10_wy, 0).toFixed(2)} ${tr('万亿')}`;
 
     drawVolCurve(arr(v.today_series), arr(v.prev_series));
     drawVolBars(arr(v.daily10), num(v.avg10_wy, 0), num(v.est_full_wy, 0));
@@ -1819,7 +1934,7 @@
     const { ctx, w, h } = p;
     if (!today.length && !prev.length) {
       ctx.fillStyle = '#64748b'; ctx.font = '11px sans-serif';
-      ctx.fillText('暂无分时量能曲线', 10, h / 2);
+      ctx.fillText(tr('暂无分时量能曲线'), 10, h / 2);
       return;
     }
     const pad = { l: 34, r: 10, t: 10, b: 18 };
@@ -1853,8 +1968,8 @@
 
     // Legend
     ctx.font = '10px sans-serif';
-    ctx.fillStyle = '#38bdf8'; ctx.fillText('━ 今日累计', pad.l + 4, pad.t + 9);
-    ctx.fillStyle = '#94a3b8'; ctx.fillText('┄ 昨日同期', pad.l + 68, pad.t + 9);
+    ctx.fillStyle = '#38bdf8'; ctx.fillText(tr('━ 今日累计'), pad.l + 4, pad.t + 9);
+    ctx.fillStyle = '#94a3b8'; ctx.fillText(tr('┄ 昨日同期'), pad.l + 68, pad.t + 9);
     const ref = today.length ? today : prev;
     ctx.fillStyle = '#64748b'; ctx.font = '9px monospace';
     ctx.fillText(ref[0]?.t || '09:30', pad.l, h - 3);
@@ -1885,7 +2000,7 @@
     if (!p) return;
     const { ctx, w, h } = p;
     const items = daily10.slice();
-    if (estFull > 0) items.push({ d: '预估', v: estFull, isEst: true });
+    if (estFull > 0) items.push({ d: tr('预估'), v: estFull, isEst: true });
     if (!items.length) return;
 
     const pad = { l: 8, r: 8, t: 12, b: 16 };
@@ -1932,7 +2047,7 @@
     $('bBarDown').style.width = ((down / total) * 100).toFixed(1) + '%';
 
     const med = num(b.median_pct, 0);
-    $('breadthMedian').textContent = '中位数 ' + fmtPct(med);
+    $('breadthMedian').textContent = tr('中位数') + ' ' + fmtPct(med);
     $('breadthMedian').className = 'pill mono ' + (med >= 0 ? 'pill-red' : 'pill-green');
 
     const p = prepCanvas($('breadthHistCanvas'));
@@ -1941,7 +2056,7 @@
     const hist = arr(b.hist);
     if (!hist.length) {
       ctx.fillStyle = '#64748b'; ctx.font = '11px sans-serif';
-      ctx.fillText('暂无全市场分布直方图', 10, h / 2);
+      ctx.fillText(tr('暂无全市场分布直方图'), 10, h / 2);
       return;
     }
     const pad = { l: 8, r: 8, t: 18, b: 22 };
@@ -1978,23 +2093,23 @@
   // ===== View 1: Row 3 Ladder & Locomotives =====
   function renderLadder(snap) {
     const l = snap?.ladder || {};
-    $('ladderMeta').textContent = `最高 ${num(l.max_board, 0)}B · 连板 ${num(l.total_lb, 0)}只`;
+    $('ladderMeta').textContent = `${tr('最高')} ${num(l.max_board, 0)}B · ${tr('连板')} ${num(l.total_lb, 0)}${tr('只')}`;
 
     const diags = arr(l.diagnosis);
     $('ladderDiag').innerHTML = diags.length
-      ? diags.map((d) => `<span class="pill pill-amber"><span style="width:5px;height:5px;border-radius:50%;background:var(--amber);display:inline-block;"></span> ${esc(d)}</span>`).join('')
-      : '<span class="pill">梯队结构平稳</span>';
+      ? diags.map((d) => `<span class="pill pill-amber"><span style="width:5px;height:5px;border-radius:50%;background:var(--amber);display:inline-block;"></span> ${esc(analysis(d))}</span>`).join('')
+      : `<span class="pill">${tr('梯队结构平稳')}</span>`;
 
     const wf = arr(l.waterfall);
     $('waterfallGrid').innerHTML = wf.length ? wf.map((w) => {
       const rate = num(w.rate, 0);
       return `<div class="wf-card">
-        <div class="wf-lbl">${esc(w.label)}</div>
+        <div class="wf-lbl">${esc(analysis(w.label))}</div>
         <div class="wf-rate ${rate >= 30 ? 'up' : rate === 0 ? 'down' : 'amber'}">${rate.toFixed(1)}%</div>
         <div class="wf-cnt">${num(w.curr, 0)} / ${num(w.prev, 0)}</div>
         <div class="wf-bar"><div style="width:${Math.min(100, rate)}%"></div></div>
       </div>`;
-    }).join('') : '<div class="empty-state" style="grid-column:1/-1;padding:10px;">暂无晋级瀑布数据</div>';
+    }).join('') : `<div class="empty-state" style="grid-column:1/-1;padding:10px;">${tr('暂无晋级瀑布数据')}</div>`;
 
     const seals = arr(l.top_seals).slice(0, 3);
     const maxSeal = Math.max(0.5, ...seals.map((s) => num(s.seal_yi, 0)));
@@ -2006,13 +2121,13 @@
           <span class="code-copy" data-copy-code="${esc(s.code)}">${esc(s.code)}</span>
         </div>
         <div class="seal-track"><div class="seal-fill" style="width:${(num(s.seal_yi,0)/maxSeal*100).toFixed(1)}%"></div></div>
-        <div class="num-r amber">${num(s.seal_yi, 0).toFixed(2)}亿</div>
+        <div class="num-r amber">${num(s.seal_yi, 0).toFixed(2)}${tr('亿')}</div>
       </div>
-    `).join('') : '<div class="card-sub">暂无封单数据</div>';
+    `).join('') : `<div class="card-sub">${tr('暂无封单数据')}</div>`;
 
     const levels = arr(l.levels);
     $('ladderLevelsBox').innerHTML = levels.map((lv) =>
-      `<span class="pill mono" title="${esc(arr(lv.stocks).map((s)=>s.name).join(' / '))}">${num(lv.boards,0)}B: ${num(lv.count,0)}只</span>`
+      `<span class="pill mono" title="${esc(arr(lv.stocks).map((s)=>s.name).join(' / '))}">${num(lv.boards,0)}B: ${num(lv.count,0)}${tr('只')}</span>`
     ).join('');
 
     // Space board banner
@@ -2022,15 +2137,15 @@
       sbEl.style.display = 'flex';
       sbEl.innerHTML = `
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span class="pill pill-purple">空间板 ${num(sb.boards, 0)}B</span>
+          <span class="pill pill-purple">${tr('空间板')} ${num(sb.boards, 0)}B</span>
           <strong style="font-size:14px;">${esc(sb.name)}</strong>
           <span class="code-copy" data-copy-code="${esc(sb.code)}">${esc(sb.code)}</span>
           <span class="pill pill-cyan">${esc(sb.concept || '--')}</span>
         </div>
         <div class="mono" style="font-size:12px;display:flex;gap:10px;">
-          <span class="amber">封单 ${num(sb.seal_yi, 0).toFixed(2)}亿</span>
-          <span class="card-sub">首封 ${esc(sb.first_time || '--')}</span>
-          <span class="card-sub">开板 ${num(sb.open_times, 0)}次</span>
+          <span class="amber">${tr('封单')} ${num(sb.seal_yi, 0).toFixed(2)}${tr('亿')}</span>
+          <span class="card-sub">${tr('首封')} ${esc(sb.first_time || '--')}</span>
+          <span class="card-sub">${tr('开板')} ${num(sb.open_times, 0)}${tr('次')}</span>
         </div>
       `;
     } else {
@@ -2043,7 +2158,7 @@
       return `<div class="loco-item" data-concept="${esc(loc.concept)}">
         <div>
           <span class="pill pill-cyan">${esc(loc.concept)}</span>
-          <div class="card-sub mono" style="margin-top:2px;">涨停 ${num(loc.count, 0)}只</div>
+          <div class="card-sub mono" style="margin-top:2px;">${tr('涨停')} ${num(loc.count, 0)}${tr('只')}</div>
         </div>
         <div>
           <span class="pill pill-red" style="padding:1px 5px;font-size:10px;">${num(ld.boards, 1)}B</span>
@@ -2051,11 +2166,11 @@
           <span class="code-copy" data-copy-code="${esc(ld.code)}">${esc(ld.code || '')}</span>
         </div>
         <div class="mono" style="text-align:right;font-size:11px;">
-          <div class="amber">${num(ld.seal_yi, 0).toFixed(2)}亿</div>
-          <div class="card-sub">${esc(ld.first_time || '--')} · ${num(ld.open_times, 0)}开</div>
+          <div class="amber">${num(ld.seal_yi, 0).toFixed(2)}${tr('亿')}</div>
+          <div class="card-sub">${esc(ld.first_time || '--')} · ${num(ld.open_times, 0)}${tr('开')}</div>
         </div>
       </div>`;
-    }).join('') : '<div class="empty-state">暂无题材火车头</div>';
+    }).join('') : `<div class="empty-state">${tr('暂无题材火车头')}</div>`;
 
     $('locomotiveList').querySelectorAll('.loco-item').forEach((el) => {
       el.addEventListener('click', () => jumpToFlowConcept(el.dataset.concept));
@@ -2065,11 +2180,11 @@
   // ===== View 1: Row 4 Quadrant Bubble Chart =====
   function renderQuadrantMeta(snap) {
     const q = snap?.quadrant || {};
-    $('quadSummary').textContent = q.summary || '点击任意气泡即可跳转至「三列流光共振台」高亮该题材';
+    $('quadSummary').textContent = analysis(q.summary || '点击任意气泡即可跳转至「三列流光共振台」高亮该题材');
     const top3 = arr(q.top3);
     $('quadTop3').innerHTML = top3.map((t, i) => `
       <span class="pill ${i === 0 ? 'pill-red' : 'pill-cyan'}" style="cursor:pointer" data-qtop="${esc(t.name)}">
-        #${i + 1} ${esc(t.name)} ${t.is_new ? 'NEW' : (num(t.delta, 0) > 0 ? '↑' + t.delta : '')}
+        #${i + 1} ${esc(t.name)} ${t.is_new ? 'NEW' : (num(t.delta, 0) > 0 ? '↑' + num(t.delta) : '')}
       </span>
     `).join('');
     $('quadTop3').querySelectorAll('[data-qtop]').forEach((el) => {
@@ -2094,7 +2209,7 @@
 
     if (!bubbles.length) {
       ctx.fillStyle = '#64748b'; ctx.font = '12px sans-serif';
-      ctx.fillText('暂无题材四象限气泡数据', w / 2 - 70, h / 2);
+      ctx.fillText(tr('暂无题材四象限气泡数据'), w / 2 - 70, h / 2);
       return;
     }
 
@@ -2139,16 +2254,16 @@
 
     // Quadrant labels
     ctx.font = 'bold 12px sans-serif';
-    ctx.fillStyle = 'rgba(239,68,68,0.65)'; ctx.fillText('齐涨 (主线共振)', w - pad.r - 96, pad.t + 16);
-    ctx.fillStyle = 'rgba(245,158,11,0.65)'; ctx.fillText('独走 (龙头拉升)', pad.l + 8, pad.t + 16);
-    ctx.fillStyle = 'rgba(56,189,248,0.65)'; ctx.fillText('广而弱 (待催化)', w - pad.r - 96, pad.t + ch - 8);
-    ctx.fillStyle = 'rgba(100,116,139,0.75)'; ctx.fillText('低迷', pad.l + 8, pad.t + ch - 8);
+    ctx.fillStyle = 'rgba(239,68,68,0.65)'; ctx.fillText(tr('齐涨 (主线共振)'), w - pad.r - 96, pad.t + 16);
+    ctx.fillStyle = 'rgba(245,158,11,0.65)'; ctx.fillText(tr('独走 (龙头拉升)'), pad.l + 8, pad.t + 16);
+    ctx.fillStyle = 'rgba(56,189,248,0.65)'; ctx.fillText(tr('广而弱 (待催化)'), w - pad.r - 96, pad.t + ch - 8);
+    ctx.fillStyle = 'rgba(100,116,139,0.75)'; ctx.fillText(tr('低迷'), pad.l + 8, pad.t + ch - 8);
 
     // Axis labels
     ctx.fillStyle = '#64748b'; ctx.font = '10px monospace';
-    const xTitle = state.quadMode === 'fund' ? '资金强度分 →' : state.quadMode === 'anom' ? '异动活跃分 →' : '净扩散分 →';
+    const xTitle = state.quadMode === 'fund' ? tr('资金强度分 →') : state.quadMode === 'anom' ? tr('异动活跃分 →') : tr('净扩散分 →');
     ctx.fillText(xTitle, w - pad.r - 74, h - 8);
-    ctx.fillText('中位涨幅%', 4, pad.t - 6);
+    ctx.fillText(tr('中位涨幅%'), 4, pad.t - 6);
     ctx.fillText(maxY.toFixed(1) + '%', 4, pad.t + 10);
     ctx.fillText(minY.toFixed(1) + '%', 4, pad.t + ch);
 
@@ -2241,7 +2356,9 @@
     const gateEl = $('ignitionGateBanner');
     gateEl.classList.toggle('show', gateLocked);
     if (gateLocked) {
-      $('ignitionGateText').textContent = `当前风控模式为【${snap?.regime?.mode_label || mode}】，双窗点火播报已硬熔断拦截（${snap?.regime?.mode_reason || '情绪未达进攻阈值'}）。`;
+      $('ignitionGateText').textContent = RadarLocale.language === 'en'
+        ? `${tr(snap?.regime?.mode_label || mode)} · Dual-window alerts blocked. ${analysis(snap?.regime?.mode_reason || '情绪未达进攻阈值')}`
+        : `当前风控模式为【${snap?.regime?.mode_label || mode}】，双窗点火播报已硬熔断拦截（${snap?.regime?.mode_reason || '情绪未达进攻阈值'}）。`;
     }
 
     // Filter pill
@@ -2255,11 +2372,11 @@
     // Stats strip
     const st = fl.stats || {};
     $('flowStatsStrip').innerHTML = `
-      <span class="pill">监控池 ${num(st.pool_count, 0)}</span>
-      <span class="pill pill-cyan">主线命中 ${num(st.matched_count, 0)}</span>
-      <span class="pill pill-red">涨停 ${num(st.zt_count, 0)}</span>
-      <span class="pill pill-purple">最高 ${num(st.max_board, 0)}B</span>
-      <span class="pill pill-amber">前排封单 ${num(st.seal_top18_yi, 0).toFixed(1)}亿</span>
+      <span class="pill">${tr('监控池')} ${num(st.pool_count, 0)}</span>
+      <span class="pill pill-cyan">${tr('主线命中')} ${num(st.matched_count, 0)}</span>
+      <span class="pill pill-red">${tr('涨停')} ${num(st.zt_count, 0)}</span>
+      <span class="pill pill-purple">${tr('最高')} ${num(st.max_board, 0)}B</span>
+      <span class="pill pill-amber">${tr('前排封单')} ${num(st.seal_top18_yi, 0).toFixed(1)}${tr('亿')}</span>
     `;
 
     const leftPool = isIgn ? arr(fl.ignition_pool) : arr(fl.pullback_pool);
@@ -2268,7 +2385,7 @@
 
     const fConcept = state.flowFilterConcept;
     const flowSig = [
-      state.flowPoolMode,
+      RadarLocale.language, state.flowPoolMode,
       fConcept || '',
       leftPool.map((s) => `${s.code}:${num(s.pct,0).toFixed(2)}:${num(s.progress,0).toFixed(0)}:${s.matched?1:0}`).join(','),
       themes.map((t) => `${t.name}:${num(t.count,0)}:${num(t.score,0).toFixed(1)}`).join(','),
@@ -2280,7 +2397,7 @@
     flowCache.lastSig = flowSig;
     flowCache.forceDom = false;
 
-    $('flowLeftTitle').textContent = isIgn ? '双窗资金点火池' : '回澜低吸监控池';
+    $('flowLeftTitle').textContent = isIgn ? tr('双窗资金点火池') : tr('回澜低吸监控池');
     $('flowLeftCnt').textContent = String(leftPool.length);
     $('flowCenterCnt').textContent = String(themes.length);
     $('flowRightCnt').textContent = String(ztPool.length);
@@ -2291,8 +2408,8 @@
       const matchFilter = !fConcept || concepts.includes(fConcept);
       const dimmed = !s.matched || !matchFilter;
       const extraTag = isIgn
-        ? `<span class="amber mono">20s:${num(s.net_20s_w,0).toFixed(0)}w / 3m:${num(s.net_3m_w,0).toFixed(0)}w</span>`
-        : `<span class="pill pill-cyan" style="padding:1px 5px;font-size:10px;">${esc(s.source_tag || '回澜')}</span>`;
+        ? `<span class="amber mono">20s:${num(s.net_20s_w,0).toFixed(0)}${flowUnit()} / 3m:${num(s.net_3m_w,0).toFixed(0)}${flowUnit()}</span>`
+        : `<span class="pill pill-cyan" style="padding:1px 5px;font-size:10px;">${esc(s.source_tag === '回澜' || !s.source_tag ? tr('回澜低吸') : tr(s.source_tag))}</span>`;
       return `<div class="flow-node left-node ${dimmed ? 'dim' : ''}" data-col="left" data-code="${esc(s.code)}" data-concepts='${esc(JSON.stringify(concepts))}'>
         <div class="fn-top">
           <div><span class="fn-name">${esc(s.name)}</span> <span class="code-copy" data-copy-code="${esc(s.code)}">${esc(s.code)}</span></div>
@@ -2300,11 +2417,11 @@
         </div>
         <div class="fn-meta">
           ${extraTag}
-          <span class="mono">${esc(s.time || '')} · 进度${num(s.progress,0).toFixed(0)}%</span>
+          <span class="mono">${esc(s.time || '')} · ${tr('进度')} ${num(s.progress,0).toFixed(0)}%</span>
         </div>
         <div class="mini-prog"><div style="width:${Math.max(0, Math.min(100, num(s.progress, 0)))}%"></div></div>
       </div>`;
-    }).join('') : '<div class="empty-state">当前监控池暂无标的</div>';
+    }).join('') : `<div class="empty-state">${tr('当前监控池暂无标的')}</div>`;
 
     // Center column DOM
     const maxScore = Math.max(20, ...themes.map((t) => num(t.score, 0)));
@@ -2314,15 +2431,15 @@
       return `<div class="flow-node theme-node ${isAct ? 'active-filter' : ''} ${dimmed ? 'dim' : ''}" data-col="center" data-theme="${esc(t.name)}">
         <div class="fn-top">
           <span class="fn-name cyan">${esc(t.name)}</span>
-          <span class="pill pill-red mono">${num(t.count, 0)}板</span>
+          <span class="pill pill-red mono">${num(t.count, 0)}${tr('板')}</span>
         </div>
         <div class="fn-meta">
-          <span>${esc(t.ladder_text || '--')}</span>
-          <span class="mono">${t.is_new ? '<strong class="amber">NEW</strong>' : (num(t.delta,0) > 0 ? '<strong class="up">↑'+t.delta+'</strong>' : '')} ${num(t.score,0).toFixed(0)}分</span>
+          <span>${esc(analysis(t.ladder_text || '--'))}</span>
+          <span class="mono">${t.is_new ? '<strong class="amber">NEW</strong>' : (num(t.delta,0) > 0 ? '<strong class="up">↑'+num(t.delta)+'</strong>' : '')} ${num(t.score,0).toFixed(0)}${tr('分')}</span>
         </div>
         <div class="mini-prog"><div style="width:${(num(t.score,0)/maxScore*100).toFixed(0)}%;background:linear-gradient(90deg,#38bdf8,#ef4444)"></div></div>
       </div>`;
-    }).join('') : '<div class="empty-state">暂无扩散题材</div>';
+    }).join('') : `<div class="empty-state">${tr('暂无扩散题材')}</div>`;
 
     // Right column DOM
     $('flowRightItems').innerHTML = ztPool.length ? ztPool.map((z) => {
@@ -2331,18 +2448,18 @@
       return `<div class="flow-node zt-node ${dimmed ? 'dim' : ''}" data-col="right" data-code="${esc(z.code)}" data-concepts='${esc(JSON.stringify(concepts))}'>
         <div class="fn-top">
           <div>
-            <span class="pill pill-red" style="padding:1px 5px;font-size:10px;">${esc(z.board_label || (num(z.boards,1)+'B'))}</span>
+            <span class="pill pill-red" style="padding:1px 5px;font-size:10px;">${esc(analysis(z.board_label || (num(z.boards,1)+'B')))}</span>
             <span class="fn-name" style="margin-left:3px;">${esc(z.name)}</span>
             <span class="code-copy" data-copy-code="${esc(z.code)}">${esc(z.code)}</span>
           </div>
-          ${z.rank_tag ? `<span class="pill pill-purple" style="padding:1px 5px;font-size:10px;">${esc(z.rank_tag)}</span>` : ''}
+          ${z.rank_tag ? `<span class="pill pill-purple" style="padding:1px 5px;font-size:10px;">${esc(analysis(z.rank_tag))}</span>` : ''}
         </div>
         <div class="fn-meta">
           <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(concepts.slice(0,2).join(' · ') || '--')}</span>
-          <span class="amber mono">封 ${num(z.seal_yi, 0).toFixed(2)}亿</span>
+          <span class="amber mono">${tr('封')} ${num(z.seal_yi, 0).toFixed(2)}${tr('亿')}</span>
         </div>
       </div>`;
-    }).join('') : '<div class="empty-state">暂无涨停梯队</div>';
+    }).join('') : `<div class="empty-state">${tr('暂无涨停梯队')}</div>`;
 
     // Attach interactions (hover only toggles SVG group highlight without DOM rebuild)
     $('flowLeftItems').querySelectorAll('.left-node').forEach((el) => {
@@ -2379,7 +2496,7 @@
       return `<div class="pick-card" data-pick-idx="${idx}">
         <div class="fn-top" style="margin-bottom:6px;">
           <div>
-            <span class="pill ${pk.mode === 'ignition' ? 'pill-red' : 'pill-cyan'}" style="font-size:10px;">${pk.mode === 'ignition' ? '双窗点火' : '回澜低吸'}</span>
+            <span class="pill ${pk.mode === 'ignition' ? 'pill-red' : 'pill-cyan'}" style="font-size:10px;">${pk.mode === 'ignition' ? tr('双窗点火') : tr('回澜低吸')}</span>
             <strong style="margin-left:5px;font-size:14px;">${esc(pk.name)}</strong>
             <span class="code-copy" data-copy-code="${esc(pk.code)}">${esc(pk.code)}</span>
           </div>
@@ -2387,15 +2504,15 @@
         </div>
         <div style="margin-bottom:6px;display:flex;gap:6px;align-items:center;">
           <span class="pill">${esc(pk.concept || '--')}</span>
-          <span class="card-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(pk.reason || '')}</span>
+          <span class="card-sub" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(analysis(pk.reason || ''))}</span>
         </div>
         <div class="mono" style="display:flex;justify-content:space-between;font-size:11px;padding-top:6px;border-top:1px dashed var(--border);">
-          <span>止损 <strong class="down">${tc.atr_stop != null ? num(tc.atr_stop).toFixed(2) : '--'}</strong></span>
+          <span>${tr('止损')} <strong class="down">${tc.atr_stop != null ? num(tc.atr_stop).toFixed(2) : '--'}</strong></span>
           <span>1R <strong class="up">${tc.r1_be != null ? num(tc.r1_be).toFixed(2) : '--'}</strong></span>
-          <span>建议 <strong class="cyan">${tc.suggest_shares != null ? num(tc.suggest_shares) + '股' : '--'}</strong></span>
+          <span>${tr('建议')} <strong class="cyan">${tc.suggest_shares != null ? num(tc.suggest_shares) + tr('股') : '--'}</strong></span>
         </div>
       </div>`;
-    }).join('') : '<div class="card empty-state">本轮暂无同时满足主线共振与风控闸门的精选标的</div>';
+    }).join('') : `<div class="card empty-state">${tr('本轮暂无同时满足主线共振与风控闸门的精选标的')}</div>`;
 
     $('resonancePicksGrid').querySelectorAll('.pick-card').forEach((el) => {
       el.addEventListener('click', () => openStockModal(picks[Number(el.dataset.pickIdx)]));
@@ -2557,6 +2674,7 @@
     const tc = stock.trade_card || {};
 
     const fillModal = (data, card) => {
+      state.redrawModal = () => fillModal(data, card);
       $('mStockName').textContent = data.name || stock.name || '--';
       $('mStockCode').textContent = data.code || stock.code;
       const cText = data.concept || arr(data.concepts)[0] || stock.concept || arr(stock.concepts)[0] || '--';
@@ -2572,18 +2690,18 @@
 
       $('mAtrStop').textContent = card.atr_stop != null ? num(card.atr_stop).toFixed(2) : '--';
       $('mR1Be').textContent = card.r1_be != null ? num(card.r1_be).toFixed(2) : '--';
-      $('mShares').textContent = card.suggest_shares != null ? num(card.suggest_shares) + ' 股' : '--';
+      $('mShares').textContent = card.suggest_shares != null ? num(card.suggest_shares) + ' ' + tr('股').trim() : '--';
 
       const risk = String(card.notice_risk || '无异常');
       const isOk = risk.includes('无') || risk === '--';
-      $('mNotice').textContent = risk;
+      $('mNotice').textContent = tr(risk);
       $('mNotice').className = 'v ' + (isOk ? 'down' : 'amber');
 
       const extra = [];
-      if (stock.reason) extra.push('共振逻辑：' + stock.reason);
-      if (card.ma_status) extra.push('均线结构：' + card.ma_status);
-      if (card.atr_note) extra.push(card.atr_note);
-      $('mExtraNote').textContent = extra.join(' ｜ ') || '按 6.5 万元实盘口径动态计算分板 ATR 止损与 1R 保本位。';
+      if (stock.reason) extra.push(tr('共振逻辑：') + analysis(stock.reason));
+      if (card.ma_status) extra.push(tr('均线结构：') + analysis(card.ma_status));
+      if (card.atr_note) extra.push(analysis(card.atr_note));
+      $('mExtraNote').textContent = extra.join(' ｜ ') || tr('按 6.5 万元实盘口径动态计算分板 ATR 止损与 1R 保本位。');
     };
 
     fillModal(stock, tc);
@@ -2593,13 +2711,12 @@
     if (tc.atr_stop == null || tc.price == null) {
       try {
         const resp = await fetch(`/api/stock/${encodeURIComponent(stock.code)}`);
-        if (resp.ok) {
-          const detail = await resp.json();
-          if (state.modalCode === stock.code) {
-            fillModal(detail, detail.trade_card || detail);
-          }
-        }
-      } catch (_) {}
+        if (!resp.ok) throw Error();
+        const detail = await resp.json();
+        if (state.modalCode === stock.code) fillModal(detail, detail.trade_card || detail);
+      } catch (_) {
+        if (state.modalCode === stock.code) showToast(tr('个股详情加载失败'));
+      }
     }
   }
 
@@ -2607,7 +2724,7 @@
   async function loadHistory() {
     try {
       const resp = await fetch('/api/history');
-      if (!resp.ok) return;
+      if (!resp.ok) throw Error();
       const raw = await resp.json();
       const list = Array.isArray(raw) ? raw : arr(raw.items || raw.history || raw.days || raw.records);
       state.history = list.map((d) => ({
@@ -2620,23 +2737,23 @@
         phase: d.phase || d.stage || (num(d.emotion_score ?? d.score, 0) < 30 ? '冰点' : num(d.emotion_score ?? d.score, 0) > 70 ? '高潮' : '震荡')
       }));
       renderHistoryView();
-    } catch (_) {}
+    } catch (_) { showToast(tr('历史数据加载失败')); }
   }
 
   function renderHistoryView() {
     const list = state.history;
-    $('historyCountLbl').textContent = `${list.length} 个交易日`;
+    $('historyCountLbl').textContent = `${list.length} ${tr('个交易日')}`;
     $('historyTableBody').innerHTML = list.length ? list.slice().reverse().map((d) => `
       <tr>
         <td class="mono">${esc(d.date)}</td>
         <td class="num-r ${d.score >= 65 ? 'up' : d.score < 30 ? 'down' : 'amber'}">${d.score.toFixed(0)}</td>
-        <td><span class="pill ${d.phase.includes('高潮') ? 'pill-red' : d.phase.includes('冰') ? 'pill-green' : 'pill-cyan'}">${esc(d.phase)}</span></td>
+        <td><span class="pill ${d.phase.includes('高潮') ? 'pill-red' : d.phase.includes('冰') ? 'pill-green' : 'pill-cyan'}">${esc(analysis(d.phase))}</span></td>
         <td class="num-r up">${d.zt}</td>
         <td class="num-r purple">${d.max_board}B</td>
         <td class="num-r">${d.seal_rate != null ? num(d.seal_rate).toFixed(1) + '%' : '--'}</td>
         <td class="num-r ${clsPct(d.sh_pct)}">${d.sh_pct != null ? fmtPct(d.sh_pct) : '--'}</td>
       </tr>
-    `).join('') : '<tr><td colspan="7" class="empty-state">暂无多日历史数据 (/api/history)</td></tr>';
+    `).join('') : `<tr><td colspan="7" class="empty-state">${tr('暂无多日历史数据 (/api/history)')}</td></tr>`;
 
     if (state.activeView === 'history') drawHistoryChart();
   }
@@ -2649,7 +2766,7 @@
     state.histHoverPts = [];
     if (!list.length) {
       ctx.fillStyle = '#64748b'; ctx.font = '12px sans-serif';
-      ctx.fillText('暂无多日情绪历史序列', w / 2 - 65, h / 2);
+      ctx.fillText(tr('暂无多日情绪历史序列'), w / 2 - 65, h / 2);
       return;
     }
 
@@ -2682,7 +2799,7 @@
 
       if (list.length <= 14 || i % Math.ceil(list.length / 10) === 0 || i === list.length - 1) {
         ctx.fillStyle = '#94a3b8'; ctx.font = '9px monospace';
-        const lbl = String(d.date).slice(-5);
+        const lbl = String(d.date).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3').slice(-5);
         ctx.fillText(lbl, cx - ctx.measureText(lbl).width / 2, h - 7);
       }
     });
@@ -2711,13 +2828,13 @@
   // ===== View 4: Holdings & T+0 六宝 =====
   function renderHoldingsAndEtf(snap) {
     const holdings = arr(snap?.holdings);
-    $('holdingsCountLbl').textContent = `${holdings.length} 只持仓`;
+    $('holdingsCountLbl').textContent = `${holdings.length} ${tr('只持仓')}`;
 
     const alertMap = {
-      none: ['安全', 'pill-green'],
-      stop_near: ['临近止损', 'pill-amber'],
-      stop_hit: ['触及止损!', 'pill-red'],
-      r1_reached: ['达1R保本', 'pill-cyan']
+      none: [tr('安全'), 'pill-green'],
+      stop_near: [tr('临近止损'), 'pill-amber'],
+      stop_hit: [tr('触及止损!'), 'pill-red'],
+      r1_reached: [tr('达1R保本'), 'pill-cyan']
     };
 
     $('holdingsTableBody').innerHTML = holdings.length ? holdings.map((h) => {
@@ -2730,13 +2847,13 @@
       const [aLbl, aCls] = alertMap[h.alert] || alertMap.none;
 
       return `<tr>
-        <td><strong>${esc(h.name)}</strong> <span class="code-copy" data-copy-code="${esc(h.code)}">${esc(h.code)}</span></td>
+        <td><strong>${esc(positionName(h.name))}</strong> <span class="code-copy" data-copy-code="${esc(h.code)}">${esc(h.code)}</span></td>
         <td class="num-r">${num(h.shares, 0)}</td>
         <td class="num-r">${num(h.cost, 0).toFixed(2)}</td>
         <td class="num-r"><strong>${px.toFixed(2)}</strong></td>
         <td class="num-r ${clsPct(h.pnl_pct)}">${fmtPct(h.pnl_pct)}</td>
         <td>
-          <div class="prog-risk-wrap" title="止损 ${stop.toFixed(2)} → 现价 ${px.toFixed(2)} → 1R ${r1.toFixed(2)}">
+          <div class="prog-risk-wrap" title="${tr('止损')} ${stop.toFixed(2)} → ${tr('现价')} ${px.toFixed(2)} → 1R ${r1.toFixed(2)}">
             <div class="prog-risk-fill" style="width:${posPct.toFixed(1)}%;background:${fillCol};"></div>
             <div class="prog-risk-pin" style="left:calc(${posPct.toFixed(1)}% - 1.5px);"></div>
           </div>
@@ -2744,14 +2861,14 @@
         <td class="num-r" style="font-size:11px;"><span class="down">${stop.toFixed(2)}</span> / <span class="up">${r1.toFixed(2)}</span></td>
         <td><span class="pill ${aCls}">${aLbl}</span></td>
       </tr>`;
-    }).join('') : '<tr><td colspan="8" class="empty-state">当前无持仓记录</td></tr>';
+    }).join('') : `<tr><td colspan="8" class="empty-state">${tr('当前无持仓记录')}</td></tr>`;
 
     const etf = snap?.etf_overlay || {};
     const isDefend = snap?.regime?.mode === 'defend' || etf.active;
     const badge = $('etfOverlayBadge');
-    badge.textContent = isDefend ? '防守切 T+0 激活中' : '常规备选监控';
+    badge.textContent = isDefend ? tr('防守切 T+0 激活中') : tr('常规备选监控');
     badge.className = 'pill ' + (isDefend ? 'pill-green' : 'pill-cyan');
-    $('etfCashHint').textContent = etf.cash_hint || '防守态或空仓期可关注下方趋势向上且无高溢价的 T+0 避险/跨境 ETF。';
+    $('etfCashHint').textContent = analysis(etf.cash_hint || '防守态或空仓期可关注下方趋势向上且无高溢价的 T+0 避险/跨境 ETF。');
 
     const items = arr(etf.items);
     $('etfGrid').innerHTML = items.length ? items.map((e) => {
@@ -2765,22 +2882,22 @@
             <strong>${esc(e.name)}</strong>
             <span class="code-copy" data-copy-code="${esc(e.code)}">${esc(e.code)}</span>
           </div>
-          <span class="pill ${stCls}">${esc(e.status || '观察')}</span>
+          <span class="pill ${stCls}">${esc(analysis(e.status || '观察'))}</span>
         </div>
         <div class="fn-top mono" style="margin-bottom:6px;">
           <span style="font-size:17px;font-weight:700;">${num(e.price, 0).toFixed(3)}</span>
           <span class="${clsPct(e.pct)}" style="font-weight:700;">${fmtPct(e.pct)}</span>
         </div>
         <div class="fn-meta">
-          <span class="pill">${esc(e.category || 'T+0')}</span>
-          <span>均线: <strong class="${e.ma_ok ? 'up' : 'down'}">${e.ma_ok ? '多头' : '走弱'}</strong></span>
+          <span class="pill">${esc(analysis(e.category || 'T+0'))}</span>
+          <span>${tr('均线')}: <strong class="${e.ma_ok ? 'up' : 'down'}">${e.ma_ok ? tr('多头') : tr('走弱')}</strong></span>
         </div>
         <div class="fn-meta mono" style="margin-top:4px;">
-          <span>20日动量 <strong class="${clsPct(e.mom20_pct)}">${fmtPct(e.mom20_pct, 1)}</strong></span>
-          <span>溢价 <strong class="${num(e.premium_pct,0) > 1.5 ? 'amber' : 'flat'}">${fmtPct(e.premium_pct, 2)}</strong></span>
+          <span>${tr('20日动量')} <strong class="${clsPct(e.mom20_pct)}">${fmtPct(e.mom20_pct, 1)}</strong></span>
+          <span>${tr('溢价')} <strong class="${num(e.premium_pct,0) > 1.5 ? 'amber' : 'flat'}">${fmtPct(e.premium_pct, 2)}</strong></span>
         </div>
       </div>`;
-    }).join('') : '<div class="empty-state">暂无 T+0 六宝数据</div>';
+    }).join('') : `<div class="empty-state">${tr('暂无 T+0 六宝数据')}</div>`;
   }
 
   // ===== Floating Drawer: Signals & Holding Alerts =====
@@ -2794,7 +2911,7 @@
     const alertBadge = $('fabAlertBadge');
     if (activeAlerts.length > 0) {
       alertBadge.style.display = 'inline-flex';
-      alertBadge.textContent = '警戒 ' + activeAlerts.length;
+      alertBadge.textContent = tr('警戒') + ' ' + activeAlerts.length;
       $('drawerFab').classList.add('alert-pulse');
     } else {
       alertBadge.style.display = 'none';
@@ -2810,42 +2927,50 @@
         <div class="sig-item ${s.is_focus ? 'focus' : ''} ${s.blocked_by_gate ? 'blocked' : ''}">
           <div class="fn-top" style="margin-bottom:3px;">
             <div>
-              <span class="pill ${s.is_focus ? 'pill-amber' : 'pill-cyan'}" style="font-size:10px;">${esc(s.tag || '信号')}</span>
+              <span class="pill ${s.is_focus ? 'pill-amber' : 'pill-cyan'}" style="font-size:10px;">${esc(analysis(s.tag || '信号'))}</span>
               <strong style="margin-left:4px;">${esc(s.name || '--')}</strong>
               <span class="code-copy" data-copy-code="${esc(s.code)}">${esc(s.code || '')}</span>
             </div>
             <span class="mono card-sub">${esc(s.time || '')}</span>
           </div>
           <div class="card-sub" style="display:flex;justify-content:space-between;gap:6px;">
-            <span>${esc(s.concept ? '[' + s.concept + '] ' : '')}${esc(s.detail || '')}</span>
-            ${s.blocked_by_gate ? '<span class="pill pill-red" style="font-size:10px;">闸门拦截</span>' : ''}
+            <span>${esc(s.concept ? '[' + s.concept + '] ' : '')}${esc(analysis(s.detail || ''))}</span>
+            ${s.blocked_by_gate ? `<span class="pill pill-red" style="font-size:10px;">${tr('闸门拦截')}</span>` : ''}
           </div>
         </div>
-      `).join('') : '<div class="empty-state">暂无符合条件的信号流水</div>';
+      `).join('') : `<div class="empty-state">${tr('暂无符合条件的信号流水')}</div>`;
     } else {
       const sorted = holdings.slice().sort((a, b) => (a.alert === 'none' ? 1 : 0) - (b.alert === 'none' ? 1 : 0));
       body.innerHTML = sorted.length ? sorted.map((h) => {
         const hit = h.alert === 'stop_hit' || h.alert === 'stop_near';
-        const txt = h.alert === 'stop_hit' ? '触及 ATR 止损位！' : h.alert === 'stop_near' ? '临近 ATR 止损位' : h.alert === 'r1_reached' ? '达到 1R 保本目标' : '持仓运行正常';
+        const txt = h.alert === 'stop_hit' ? tr('触及 ATR 止损位！') : h.alert === 'stop_near' ? tr('临近 ATR 止损位') : h.alert === 'r1_reached' ? tr('达到 1R 保本目标') : tr('持仓运行正常');
         return `<div class="sig-item ${hit ? 'alert-hit' : ''}">
           <div class="fn-top" style="margin-bottom:3px;">
-            <div><strong>${esc(h.name)}</strong> <span class="code-copy" data-copy-code="${esc(h.code)}">${esc(h.code)}</span></div>
+            <div><strong>${esc(positionName(h.name))}</strong> <span class="code-copy" data-copy-code="${esc(h.code)}">${esc(h.code)}</span></div>
             <span class="mono ${clsPct(h.pnl_pct)}">${fmtPct(h.pnl_pct)}</span>
           </div>
           <div class="card-sub mono" style="display:flex;justify-content:space-between;">
             <span class="${hit ? 'up' : ''}">${txt}</span>
-            <span>现${num(h.price,0).toFixed(2)} / 止${num(h.atr_stop,0).toFixed(2)}</span>
+            <span>${tr('现')}${num(h.price,0).toFixed(2)} / ${tr('止')}${num(h.atr_stop,0).toFixed(2)}</span>
           </div>
         </div>`;
-      }).join('') : '<div class="empty-state">当前无持仓警戒</div>';
+      }).join('') : `<div class="empty-state">${tr('当前无持仓警戒')}</div>`;
     }
   }
 
   // ===== Master Render =====
   function applySnapshot(snap) {
     if (!snap || typeof snap !== 'object') return;
-    state.snap = snap;
     processVoiceAlerts(snap);
+    state.snap = snap;
+    const cd = Math.max(5, num(snap?.countdown_sec, 15));
+    state.countdownMax = cd;
+    state.countdown = cd;
+    updateCountdownUI();
+    renderSnapshot(snap);
+  }
+
+  function renderSnapshot(snap) {
     renderTopbar(snap);
     renderDrawer(snap);
 
@@ -2867,14 +2992,14 @@
 
   function switchView(viewName) {
     state.activeView = viewName;
-    document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('active', b.dataset.view === viewName));
+    document.querySelectorAll('.nav-btn[data-view]').forEach((b) => b.classList.toggle('active', b.dataset.view === viewName));
     document.querySelectorAll('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + viewName));
     if (viewName === 'history') {
       if (!state.history.length) loadHistory();
-      else drawHistoryChart();
+      else renderHistoryView();
     } else if (state.snap) {
       if (viewName === 'flow') markFlowDirty();
-      applySnapshot(state.snap);
+      renderSnapshot(state.snap);
     }
   }
 
@@ -2884,11 +3009,11 @@
       const resp = await fetch(forcePost ? '/api/refresh' : '/api/snapshot', {
         method: forcePost ? 'POST' : 'GET'
       });
-      if (resp.ok) {
-        const data = await resp.json();
-        applySnapshot(data);
-      }
+      if (!resp.ok) throw Error();
+      const data = await resp.json();
+      applySnapshot(data.snapshot ?? data);
     } catch (_) {
+      showToast(tr('行情加载失败，正在重试'));
       if (forcePost) fetchSnapshot(false);
     }
   }
@@ -2903,7 +3028,7 @@
       ws.onopen = () => {
         state.wsRetryMs = 1500;
         dot.className = 'ws-dot ok';
-        dot.title = 'WebSocket 实时已连接';
+        setConnection('WebSocket 实时已连接');
       };
       ws.onmessage = (ev) => {
         try {
@@ -2913,16 +3038,18 @@
       };
       ws.onerror = () => {
         dot.className = 'ws-dot err';
-        dot.title = 'WebSocket 连接异常';
+        setConnection('WebSocket 连接异常');
       };
       ws.onclose = () => {
         dot.className = 'ws-dot warn';
-        dot.title = 'WebSocket 断开，正在重连...';
+        setConnection('WebSocket 断开，正在重连...');
         setTimeout(connectWS, state.wsRetryMs);
         state.wsRetryMs = Math.min(10000, Math.round(state.wsRetryMs * 1.5));
       };
     } catch (_) {
       dot.className = 'ws-dot err';
+      setConnection('WebSocket 连接异常');
+      setTimeout(connectWS, state.wsRetryMs);
     }
   }
 
@@ -2941,10 +3068,10 @@
         qCanvas.style.cursor = 'pointer';
         const b = hit.bubble;
         tip.innerHTML = `
-          <div style="font-weight:700;margin-bottom:3px;">${esc(b.name)} <span class="pill">${esc(b.quadrant || '')}</span></div>
-          <div class="mono">X分: ${hit.bxVal.toFixed(1)} ｜ 中位涨幅: ${fmtPct(hit.byVal)}</div>
-          <div class="mono">涨停: ${num(b.zt_count, 0)}只 ｜ ${esc(b.ladder_text || '--')}</div>
-          <div class="card-sub" style="margin-top:3px;">点击跳转三列流光高亮该题材</div>
+          <div style="font-weight:700;margin-bottom:3px;">${esc(b.name)} <span class="pill">${esc(analysis(b.quadrant || ''))}</span></div>
+          <div class="mono">${tr('X分')}: ${hit.bxVal.toFixed(1)} ｜ ${tr('中位涨幅')}: ${fmtPct(hit.byVal)}</div>
+          <div class="mono">${tr('涨停')}: ${num(b.zt_count, 0)}${tr('只')} ｜ ${esc(analysis(b.ladder_text || '--'))}</div>
+          <div class="card-sub" style="margin-top:3px;">${tr('点击跳转三列流光高亮该题材')}</div>
         `;
         tip.style.left = Math.min(window.innerWidth - 260, ev.clientX + 14) + 'px';
         tip.style.top = Math.max(10, ev.clientY - 12) + 'px';
@@ -2976,7 +3103,7 @@
         const d = Math.abs(pt.x - mx);
         if (d < best) { best = d; nearest = pt; }
       });
-      tip.innerHTML = `<div class="mono">${esc(nearest.t)} 溢价 <strong class="${clsPct(nearest.v)}">${fmtPct(nearest.v)}</strong></div>`;
+      tip.innerHTML = `<div class="mono">${esc(nearest.t)} ${tr('溢价')} <strong class="${clsPct(nearest.v)}">${fmtPct(nearest.v)}</strong></div>`;
       tip.style.left = (ev.clientX + 12) + 'px';
       tip.style.top = (ev.clientY - 28) + 'px';
       tip.style.display = 'block';
@@ -2996,9 +3123,9 @@
       });
       const d = nearest.d;
       tip.innerHTML = `
-        <div class="mono" style="font-weight:700;margin-bottom:2px;">${esc(d.date)} (${esc(d.phase)})</div>
-        <div class="mono">情绪分: <strong class="cyan">${d.score.toFixed(0)}</strong> ｜ 涨停: <strong class="up">${d.zt}</strong></div>
-        <div class="mono">最高连板: <strong class="purple">${d.max_board}B</strong></div>
+        <div class="mono" style="font-weight:700;margin-bottom:2px;">${esc(d.date)} (${esc(analysis(d.phase))})</div>
+        <div class="mono">${tr('情绪分')}: <strong class="cyan">${d.score.toFixed(0)}</strong> ｜ ${tr('涨停')}: <strong class="up">${d.zt}</strong></div>
+        <div class="mono">${tr('最高连板')}: <strong class="purple">${d.max_board}B</strong></div>
       `;
       tip.style.left = Math.min(window.innerWidth - 230, ev.clientX + 12) + 'px';
       tip.style.top = Math.max(10, ev.clientY - 40) + 'px';
@@ -3009,28 +3136,39 @@
 
   // ===== Event Bindings =====
   function bindEvents() {
+    $('btnSettings').addEventListener('click', () => $('settings').showModal());
+    $('language').addEventListener('change', e => setLanguage(e.target.value, true));
+    window.addEventListener('languagechange', () => {
+      if (RadarLocale.preference === 'auto') setLanguage('auto');
+    });
     // Treat codes from feeds as text, never as JavaScript source.
     document.addEventListener('click', (ev) => {
       const control = ev.target.closest('[data-copy-code]');
       if (control) copyCode(control.dataset.copyCode, ev);
     }, true);
-    document.querySelectorAll('.nav-btn').forEach((btn) => {
+    document.querySelectorAll('.nav-btn[data-view]').forEach((btn) => {
       btn.addEventListener('click', () => switchView(btn.dataset.view));
     });
 
     $('btnRefresh').addEventListener('click', () => {
-      showToast('正在刷新实时数据...');
+      showToast(tr('正在刷新实时数据...'));
       fetchSnapshot(true);
     });
 
     $('btnTts').addEventListener('click', () => {
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+        showToast(tr('浏览器不支持语音播报'));
+        return;
+      }
       state.ttsEnabled = !state.ttsEnabled;
+      $('btnTts').setAttribute('aria-pressed', String(state.ttsEnabled));
+      if (!state.ttsEnabled) window.speechSynthesis.cancel();
       $('btnTts').classList.toggle('active', state.ttsEnabled);
       $('ttsIcon').innerHTML = state.ttsEnabled
         ? '<svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>'
         : '<svg class="svg-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>';
-      $('ttsText').textContent = state.ttsEnabled ? '语音开' : '语音关';
-      if (state.ttsEnabled) speak('语音播报已开启');
+      $('ttsText').textContent = state.ttsEnabled ? tr('语音开') : tr('语音关');
+      if (state.ttsEnabled) speak(tr('语音播报已开启'));
     });
 
     $('emoSparkTabs').querySelectorAll('.seg-tab').forEach((t) => {
@@ -3043,7 +3181,7 @@
 
     $('btnToggleSbList').addEventListener('click', () => {
       const open = $('sbListWrap').classList.toggle('open');
-      $('sbChevron').textContent = open ? '▲ 收起' : '▼ 展开';
+      $('sbChevron').textContent = open ? tr('▲ 收起') : tr('▼ 展开');
     });
 
     $('quadModeTabs').querySelectorAll('.seg-tab').forEach((t) => {
@@ -3073,7 +3211,7 @@
     });
 
     $('btnReloadHistory').addEventListener('click', () => {
-      showToast('正在加载多日情绪历史...');
+      showToast(tr('正在加载多日情绪历史...'));
       loadHistory();
     });
 
@@ -3099,7 +3237,12 @@
     });
 
     // Modal
-    const closeModal = () => { $('stockModal').classList.remove('open'); state.modalCode = null; };
+    const closeModal = () => { $('stockModal').classList.remove('open'); state.modalCode = null; state.redrawModal = null; };
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape' || $('settings').open) return;
+      if (state.modalCode) closeModal();
+      else if (state.drawerOpen) $('btnCloseDrawer').click();
+    });
     $('btnCloseModal').addEventListener('click', closeModal);
     $('btnModalOk').addEventListener('click', closeModal);
     $('stockModal').addEventListener('click', (ev) => { if (ev.target === $('stockModal')) closeModal(); });
@@ -3111,10 +3254,10 @@
       if (state.activeView === 'flow') {
         markFlowDirty();
         drawFlowCanvas();
-      } else if (state.snap) {
-        applySnapshot(state.snap);
       } else if (state.activeView === 'history') {
         drawHistoryChart();
+      } else if (state.snap) {
+        renderSnapshot(state.snap);
       }
     });
     ['flowColLeft', 'flowColCenter', 'flowColRight'].forEach((id) => {
@@ -3143,6 +3286,7 @@
   }, 1000);
 
   // ===== Boot =====
+  setLanguage(RadarLocale.preference);
   bindEvents();
   fetchSnapshot(false);
   loadHistory();

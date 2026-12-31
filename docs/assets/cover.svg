@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1280" height="384" viewBox="0 0 1280 384" role="img" aria-labelledby="title desc">
+  <title id="title">Muse·回澜 / Muse Huilan — A-share radar</title>
+  <desc id="desc">盘中雷达、盘后复盘与模拟交易。A cyan wave crosses a radar sweep. The illustration contains no market data.</desc>
+  <defs>
+    <radialGradient id="sky" cx="78%" cy="44%" r="71%">
+      <stop stop-color="#103954"/><stop offset=".53" stop-color="#0b1c31"/><stop offset="1" stop-color="#090f1e"/>
+    </radialGradient>
+    <linearGradient id="ink" x1="0" x2="1" y1="0" y2="0">
+      <stop stop-color="#327ed9" stop-opacity="0"/><stop offset=".32" stop-color="#38bdf8"/>
+      <stop offset=".66" stop-color="#67e8f9"/><stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="fan" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#5eead4" stop-opacity="0"/><stop offset="1" stop-color="#5eead4" stop-opacity=".32"/>
+    </linearGradient>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.25" fill="#7dd3fc" opacity=".19"/>
+    </pattern>
+    <path id="tide" d="M492 292 C630 292 628 191 713 191 S829 299 917 157 S1033 113 1107 172 S1210 208 1300 77"/>
+    <g id="echo">
+      <use xlink:href="#tide" transform="translate(0 9)"/>
+      <use xlink:href="#tide" transform="translate(0 18)"/>
+      <use xlink:href="#tide" transform="translate(0 27)"/>
+      <use xlink:href="#tide" transform="translate(0 36)"/>
+    </g>
+  </defs>
+  <rect width="1280" height="384" rx="24" fill="url(#sky)"/>
+  <path d="M572 0H1256Q1280 0 1280 24V360Q1280 384 1256 384H572Z" fill="url(#grid)"/>
+  <g transform="translate(980 200)" stroke="#81d4fa" fill="none">
+    <g opacity=".26">
+      <circle r="60"/><circle r="120"/><circle r="180"/><circle r="240"/><circle r="300"/>
+      <path d="M-314 0H310M0-205V190M-191-191L191 191M-191 191L191-191" stroke-dasharray="3 7"/>
+    </g>
+    <circle r="162" stroke-width="5" stroke-dasharray="1 9.18" opacity=".56"/>
+    <path d="M0 0 40-237A240 240 0 0 1 208-120Z" fill="url(#fan)" stroke="none"/>
+    <path d="M0 0 260-150" stroke="#67e8f9" stroke-width="1.6"/>
+    <circle r="6" fill="#e0f2fe"/>
+    <circle cx="156" cy="-90" r="19" stroke="#5eead4" opacity=".7"/>
+    <circle cx="156" cy="-90" r="7" fill="#5eead4" stroke="none"/>
+    <circle cx="-142" cy="-76" r="5" fill="#fbbf24" stroke="none"/>
+    <circle cx="-65" cy="101" r="5" fill="#7dd3fc" stroke="none"/>
+  </g>
+  <g fill="none" stroke="url(#ink)">
+    <use xlink:href="#tide" stroke-width="4"/>
+    <use xlink:href="#echo" opacity=".76"/>
+    <use xlink:href="#echo" transform="translate(0 36)" opacity=".53"/>
+    <use xlink:href="#echo" transform="translate(0 72)" opacity=".33"/>
+    <use xlink:href="#echo" transform="translate(0 108)" opacity=".16"/>
+  </g>
+  <g font-family="Inter, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <path d="M68 84 81 65 94 84 107 65 120 84" stroke="#5eead4" stroke-linecap="round" stroke-linejoin="round" stroke-width="5" fill="none"/>
+    <text x="142" y="82" fill="#7dd3fc" font-size="20" font-weight="650" letter-spacing="4">A-SHARE RADAR</text>
+    <text x="62" y="196" fill="#f4f8ff" font-size="92" font-weight="700">Muse<tspan fill="#5eead4">·</tspan>回澜</text>
+    <text x="68" y="265" fill="#e1f1ff" font-size="30" font-weight="550" letter-spacing="2">盘中雷达　盘后复盘　模拟交易</text>
+    <text x="69" y="312" fill="#a8bdd6" font-size="23">Intraday radar · Daily review · Paper trading</text>
+  </g>
+</svg>

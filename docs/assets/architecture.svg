@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="628" viewBox="0 0 1200 628" role="img" aria-labelledby="title desc">
+  <title id="title">数据流 / Data flow</title>
+  <desc id="desc">Three paths. Synthetic data stays in memory for the offline demo. The regular dashboard uses quotes, local reports and SQLite. Reports can update a paper ledger and send optional notifications.</desc>
+  <defs>
+    <style>
+      text { font-family: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; fill: #eef6ff }
+      .head { font-weight: 600; font-size: 23px; fill: #b6c9e2 }
+      .cn { font-weight: 600; font-size: 25px }
+      .en { font-size: 20px; fill: #b8cbe3 }
+      .tag { font-weight: 600; font-size: 20px; letter-spacing: 1px }
+      .arrow { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round }
+    </style>
+    <g id="arrows" class="arrow">
+      <path d="M412 0h40m-10-10 10 10-10 10M776 0h40m-10-10 10 10-10 10"/>
+    </g>
+    <g id="panel">
+      <rect x="24" width="1152" height="152" rx="16" fill="currentColor" fill-opacity=".055" stroke="currentColor" stroke-opacity=".36"/>
+      <rect x="24" y="28" width="5" height="96" rx="2.5" fill="currentColor"/>
+      <use xlink:href="#arrows" y="76"/>
+    </g>
+  </defs>
+  <rect width="1200" height="628" rx="22" fill="#0a1120"/>
+  <g class="head">
+    <text x="60" y="52" class="head">输入 / Inputs</text>
+    <text x="492" y="52" class="head">处理 / Processing</text>
+    <text x="856" y="52" class="head">输出 / Outputs</text>
+  </g>
+  <g transform="translate(0 80)" color="#5eead4">
+    <use xlink:href="#panel"/>
+    <text x="60" y="42" class="tag" style="fill:#5eead4">01　离线演示 / DEMO</text>
+    <text x="60" y="84" class="cn">合成行情与示例持仓</text>
+    <text x="60" y="119" class="en">Synthetic quotes and positions</text>
+    <text x="492" y="72" class="cn">内存演示引擎</text>
+    <text x="492" y="108" class="en">In-memory demo engine</text>
+    <text x="856" y="72" class="cn">离线看盘台</text>
+    <text x="856" y="108" class="en">Dashboard · No disk data</text>
+  </g>
+  <g transform="translate(0 248)" color="#60c5ff">
+    <use xlink:href="#panel"/>
+    <text x="60" y="42" class="tag" style="fill:#7dd3fc">02　常规看盘 / RADAR</text>
+    <text x="60" y="84" class="cn">行情与本地报告</text>
+    <text x="60" y="119" class="en">Quotes and local reports</text>
+    <text x="492" y="72" class="cn">情绪、题材与市场门控</text>
+    <text x="492" y="108" class="en">Sentiment, themes and gates</text>
+    <text x="856" y="72" class="cn">看盘台与快照记录</text>
+    <text x="856" y="108" class="en">HTTP · WebSocket · SQLite</text>
+  </g>
+  <g transform="translate(0 416)" color="#fbbf24">
+    <use xlink:href="#panel"/>
+    <text x="60" y="42" class="tag" style="fill:#fcd34d">03　复盘 / REPORT</text>
+    <text x="60" y="84" class="cn">行情、配置与持仓</text>
+    <text x="60" y="119" class="en">Quotes, settings and holdings</text>
+    <text x="492" y="72" class="cn">策略分析与模拟账本</text>
+    <text x="492" y="108" class="en">Strategy and paper ledger</text>
+    <text x="856" y="72" class="cn">双语报告与可选通知</text>
+    <text x="856" y="108" class="en">Markdown · JSON · Alerts</text>
+  </g>
+  <text x="60" y="605" class="en">回放缺少录制帧时可能联网。  Replay may fetch quotes when recorded frames are unavailable.</text>
+</svg>

@@ -633,8 +633,13 @@ def create_app(*, demo: bool = False, replay: bool = False) -> FastAPI:
             "<h2>Muse·回澜 盘中雷达后端已就绪</h2>"
             "<p>请等待前端 <code>intraday_radar/static/index.html</code> 部署，或直接访问 "
             "<a style='color:#38bdf8' href='/api/snapshot'>/api/snapshot</a>。</p>"
+            "<p>Backend ready. Install the dashboard files or open the snapshot above.</p>"
             "</body></html>"
         )
+
+    @app.get("/locale.js", include_in_schema=False)
+    async def locale_script():
+        return FileResponse(STATIC_DIR / "locale.js", media_type="text/javascript")
 
     @app.get("/api/snapshot")
     async def api_snapshot():
@@ -688,13 +693,13 @@ app = create_app()
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Muse·回澜 盘中实时看盘雷达服务")
-    parser.add_argument("--host", default=DEFAULT_HOST, choices=["127.0.0.1", "localhost", "::1"], help="监听地址 (默认 127.0.0.1)")
-    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="监听端口 (默认 8765)")
+    parser = argparse.ArgumentParser(description="Muse·回澜 盘中实时看盘雷达服务 / Muse Huilan intraday radar")
+    parser.add_argument("--host", default=DEFAULT_HOST, choices=["127.0.0.1", "localhost", "::1"], help="监听地址 (默认 127.0.0.1) / Loopback host")
+    parser.add_argument("--port", type=int, default=DEFAULT_PORT, help="监听端口 (默认 8765) / Local port")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--demo", action="store_true", help="离线演示，仅使用合成数据，不读取配置与账户")
-    mode.add_argument("--replay", action="store_true", help="启用 SQLite 历史录制回放模式")
-    parser.add_argument("--open-browser", action="store_true", help="启动后自动打开默认浏览器")
+    mode.add_argument("--demo", action="store_true", help="离线演示，仅使用合成数据，不读取配置与账户 / Offline synthetic data. No config or accounts")
+    mode.add_argument("--replay", action="store_true", help="启用 SQLite 历史录制回放模式 / SQLite replay (may fetch quotes when frames are missing)")
+    parser.add_argument("--open-browser", action="store_true", help="启动后自动打开默认浏览器 / Open the default browser")
     args = parser.parse_args()
 
     application = create_app(demo=args.demo, replay=args.replay)

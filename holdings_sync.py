@@ -575,7 +575,8 @@ def sync_holdings_before_report(
     try:
         raw_email = fetcher(imap_cfg)
     except Exception as exc:
-        print(f"[持仓同步] 邮箱读取异常（不中断出包）: {type(exc).__name__}", file=sys.stderr)
+        print("[Holdings] Could not read mailbox. Continuing with saved holdings." if config.get("language") == "en"
+              else "[持仓同步] 邮箱读取异常（不中断出包）", type(exc).__name__, file=sys.stderr)
         note = f"未收到持仓同步，沿用{fallback_label}"
         return fallback_holdings, {
             "status": "fetch_error",
@@ -599,7 +600,8 @@ def sync_holdings_before_report(
     try:
         parsed = parse_sync_email(raw_email)
     except Exception as exc:
-        print(f"[持仓同步] 解析/校验失败，整封弃用: {type(exc).__name__}", file=sys.stderr)
+        print("[Holdings] Invalid holdings message ignored." if config.get("language") == "en"
+              else "[持仓同步] 解析/校验失败，整封弃用", type(exc).__name__, file=sys.stderr)
         return fallback_holdings, {
             "status": "parse_error",
             "summary_note": "持仓同步解析失败，沿用上次名单",
@@ -634,7 +636,8 @@ def sync_holdings_before_report(
     try:
         save_sync_state(state_path, incoming_updated_at, incoming_holdings)
     except Exception as exc:
-        print(f"[持仓同步] 写入状态文件失败（仍应用本次名单）: {type(exc).__name__}", file=sys.stderr)
+        print("[Holdings] State save failed. Using this sync for this run." if config.get("language") == "en"
+              else "[持仓同步] 写入状态文件失败（仍应用本次名单）", type(exc).__name__, file=sys.stderr)
 
     effective_holdings = build_effective_holdings(incoming_holdings, local_holdings)
     hhmm = format_hhmm(incoming_updated_at)

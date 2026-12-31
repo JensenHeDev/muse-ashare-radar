@@ -22,7 +22,7 @@ import smtplib
 import ssl
 import sys
 import time
-import traceback
+import report_locale as locale_output
 from pathlib import Path
 from typing import Any
 
@@ -3581,7 +3581,9 @@ def _summarize_paper_status(
     }
 
 
-def render_markdown_report(payload: dict[str, Any]) -> str:
+def render_markdown_report(payload: dict[str, Any], *, language: str = "zh") -> str:
+    if language == "en":
+        return locale_output.english_report(payload)[1]
     td = payload["trade_date"]
     mkt = payload["market"]
     lad = payload["ladder"]
@@ -3987,8 +3989,10 @@ def render_markdown_report(payload: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def render_html_report(payload: dict[str, Any], compact_archive: bool = False) -> str:
+def render_html_report(payload: dict[str, Any], compact_archive: bool = False, *, language: str = "zh") -> str:
     """渲染手机/桌面 Gmail 均清晰美观的金融卡片式 HTML 盘后战报（A 股红涨绿跌）；compact_archive=True 时隐藏已拆入 [🎯交易计划] 的重复板块。"""
+    if language == "en":
+        return locale_output.english_report(payload, compact=compact_archive)[2]
     esc = html_lib.escape
     td = esc(str(payload.get("trade_date", "")))
     gen_at = esc(str(payload.get("generated_at", "")))
@@ -4718,7 +4722,7 @@ def render_html_report(payload: dict[str, Any], compact_archive: bool = False) -
 </html>"""
 
 
-def push_webhook(webhook_url: str, payload: dict[str, Any], markdown_text: str) -> None:
+def push_webhook(webhook_url: str, payload: dict[str, Any], markdown_text: str, *, language: str = "zh") -> None:
     if not webhook_url:
         return
     try:
@@ -4727,9 +4731,9 @@ def push_webhook(webhook_url: str, payload: dict[str, Any], markdown_text: str) 
             json={"trade_date": payload["trade_date"], "markdown": markdown_text, "data": payload},
             timeout=20,
         )
-        print(f"[Webhook] 推送状态: HTTP {resp.status_code}")
+        print(f"[Webhook] HTTP {resp.status_code}")
     except Exception as exc:
-        print(f"[Webhook] 推送失败: {type(exc).__name__}", file=sys.stderr)
+        print("[Webhook]", "Failed" if language == "en" else "推送失败", type(exc).__name__, file=sys.stderr)
 
 
 def push_email(
@@ -4758,6 +4762,7 @@ def push_email(
 
     if not sender or not password:
         print(
+            "[Email] Missing sender or SMTP password." if email_cfg.get("language") == "en" else
             "[Email] 已启用邮件推送，但未配置 sender_email 或 app_password（也可通过环境变量 MUSE_EMAIL_PASSWORD 提供）。",
             file=sys.stderr,
         )
@@ -4765,7 +4770,14 @@ def push_email(
 
     msg = EmailMessage()
     tag_part = f" {subject_tag.strip()}" if subject_tag and subject_tag.strip() else ""
-    msg["Subject"] = f"{prefix}{tag_part} {trade_date} {slot_label} · 四维共振量化数据包"
+    if email_cfg.get("language") == "en":
+        if prefix == "[A股复盘]":
+            prefix = "[A-share radar]"
+        tag = locale_output.TRANSITIONS.get(subject_tag, subject_tag)
+        slot = locale_output.SLOTS.get(slot_label, slot_label)
+        msg["Subject"] = " ".join(filter(None, [prefix, tag, trade_date, slot]))
+    else:
+        msg["Subject"] = f"{prefix}{tag_part} {trade_date} {slot_label} · 四维共振量化数据包"
     msg["From"] = sender
     msg["To"] = recipient
     msg.set_content(markdown_text, subtype="plain", charset="utf-8")
@@ -4779,7 +4791,7 @@ def push_email(
         ):
             if file_path and file_path.exists():
                 msg.add_attachment(
-                    file_path.read_bytes(),
+                    markdown_text.encode("utf-8") if file_path == md_path else file_path.read_bytes(),
                     maintype=maintype,
                     subtype=subtype,
                     filename=file_path.name,
@@ -4798,20 +4810,22 @@ def push_email(
                 server.ehlo()
                 server.login(sender, password)
                 server.send_message(msg)
-        print("[Email] 推送成功")
+        print("[Email] Sent" if email_cfg.get("language") == "en" else "[Email] 推送成功")
         return True
     except Exception as exc:
-        print(f"[Email] 推送失败: {type(exc).__name__}", file=sys.stderr)
+        print("[Email]", "Failed" if email_cfg.get("language") == "en" else "推送失败", type(exc).__name__, file=sys.stderr)
         return False
 
 
-def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
+def render_action_plan_email(payload: dict[str, Any], *, language: str = "zh") -> tuple[str, str, str]:
     """
     渲染盘后精简行动决策邮件 `[🎯交易计划]`：
     只聚焦「牛熊信号与切换预警 + 仓位闸门 + 持仓动态出场 + 明日候选表(含6.5万手数) + 6.5万模拟盘看板」，
     手机 30 秒扫完即可照着挂明日条件单，与全量 `[A股复盘]` 数据包职责分离。
     """
     esc = html_lib.escape
+    if language == "en":
+        return locale_output.english_report(payload, plan=True)
     td = str(payload.get("trade_date") or "")
     gen_at = str(payload.get("generated_at") or "")
     strat = payload.get("strategy") or {}
@@ -5530,7 +5544,7 @@ def push_action_plan_email(email_cfg: dict[str, Any], payload: dict[str, Any]) -
     if not sender or not password or not recipient:
         return False
 
-    subject, plain_text, html_text = render_action_plan_email(payload)
+    subject, plain_text, html_text = render_action_plan_email(payload, language=email_cfg.get("language", "zh"))
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = sender
@@ -5552,22 +5566,23 @@ def push_action_plan_email(email_cfg: dict[str, Any], payload: dict[str, Any]) -
                 server.login(sender, password)
                 server.send_message(msg)
     except Exception as exc:
-        print(f"[Email] 交易计划推送失败: {type(exc).__name__}", file=sys.stderr)
+        print("[Email]", "Plan failed" if email_cfg.get("language") == "en" else "交易计划推送失败", type(exc).__name__, file=sys.stderr)
         return False
-    print("[Email] 交易计划推送成功")
+    print("[Email] Plan sent" if email_cfg.get("language") == "en" else "[Email] 交易计划推送成功")
     return True
 
 
 def send_latest_report_email(config: dict[str, Any]) -> int:
     """直接将 output 目录下最新一份已生成的报告发送到邮箱（盘后终版自动同步发 [🎯交易计划] + [A股复盘] 两封）。"""
-    email_cfg = dict(config.get("email") or {})
+    language = config.get("language", "zh")
+    email_cfg = dict(config.get("email") or {}, language=language)
     if email_cfg.get("enabled") is not True:
-        print("[Email] 邮件推送未启用。", file=sys.stderr)
+        print("[Email] Disabled." if language == "en" else "[Email] 邮件推送未启用。", file=sys.stderr)
         return 1
     output_dir = BASE_DIR / (config.get("output_dir") or "output")
     md_files = sorted(output_dir.glob("muse_report_*.md"))
     if not md_files:
-        print(f"[Email] 未在 {output_dir} 找到已生成的报告，请先运行一次抓取脚本。", file=sys.stderr)
+        print("[Email] No saved report." if language == "en" else "[Email] 未找到已生成的报告。", file=sys.stderr)
         return 1
 
     latest_md = md_files[-1]
@@ -5583,11 +5598,21 @@ def send_latest_report_email(config: dict[str, Any]) -> int:
         try:
             payload_obj = json.loads(latest_json.read_text(encoding="utf-8"))
             is_post = not bool(payload_obj.get("is_intraday", False))
-            html_text = render_html_report(payload_obj, compact_archive=is_post)
+            html_text = render_html_report(payload_obj, compact_archive=is_post, language=language)
+            if language == "en":
+                md_text = render_markdown_report(payload_obj, language=language)
+            elif md_text.startswith("# Muse · A-share radar"):
+                md_text = render_markdown_report(payload_obj)
             slot_label = str(payload_obj.get("slot_label") or slot_label)
             subject_tag = str(((payload_obj.get("strategy") or {}).get("regime_transition") or {}).get("subject_tag") or "")
         except Exception as exc:
-            print(f"[Email] HTML 渲染回退为纯文本: {type(exc).__name__}", file=sys.stderr)
+            print("[Email]", "Plain text only" if language == "en" else "仅发送纯文本", type(exc).__name__, file=sys.stderr)
+            payload_obj = None
+            html_text = None
+
+    if payload_obj is None and (md_text.startswith("# Muse · A-share radar") != (language == "en")):
+        print("跨语言重发需要有效的 JSON 报告 / A valid JSON report is required to switch languages.", file=sys.stderr)
+        return 1
 
     ok_full = push_email(
         email_cfg,
@@ -5610,40 +5635,49 @@ def send_latest_report_email(config: dict[str, Any]) -> int:
 # ---------------------------------------------------------------------------
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Muse A股量化看盘四维共振数据采集器")
-    parser.add_argument("--config", default=str(BASE_DIR / "config.json"), help="配置文件路径")
-    parser.add_argument("--date", default="", help="指定交易日 YYYYMMDD（留空自动取最近交易日）")
-    parser.add_argument("--slot", default="", help="自定义时段标签（例如 10:00早盘 / 14:30尾盘）")
-    parser.add_argument("--only-trading-day", action="store_true", help="仅在 A 股交易日执行，非交易日（周末/节假日）直接跳过")
-    parser.add_argument("--no-webhook", action="store_true", help="跳过 Webhook 推送")
-    parser.add_argument("--no-email", action="store_true", help="跳过 Gmail/SMTP 邮件推送")
-    parser.add_argument("--no-holdings-sync", action="store_true", help="跳过从邮箱读取 [持仓同步] 邮件，直接沿用上次/本地名单")
-    parser.add_argument("--send-latest", action="store_true", help="不重跑行情，直接把最新一份报告发到配置邮箱（测试用）")
+    parser = argparse.ArgumentParser(description="Muse A股量化看盘四维共振数据采集器 / Muse A-share collector")
+    parser.add_argument("--config", default=str(BASE_DIR / "config.json"), help="配置文件路径 / Configuration file")
+    parser.add_argument("--date", default="", help="指定交易日 YYYYMMDD（留空自动取最近交易日） / Trading date YYYYMMDD (default latest)")
+    parser.add_argument("--slot", default="", help="自定义时段标签（例如 10:00早盘 / 14:30尾盘） / Custom session label")
+    parser.add_argument("--only-trading-day", action="store_true", help="仅在 A 股交易日执行，非交易日（周末/节假日）直接跳过 / Skip non-trading days")
+    parser.add_argument("--no-webhook", action="store_true", help="跳过 Webhook 推送 / Disable webhook")
+    parser.add_argument("--no-email", action="store_true", help="跳过 Gmail/SMTP 邮件推送 / Disable SMTP")
+    parser.add_argument("--no-holdings-sync", action="store_true", help="跳过从邮箱读取 [持仓同步] 邮件，直接沿用上次/本地名单 / Skip IMAP and use saved holdings")
+    parser.add_argument("--send-latest", action="store_true", help="不重跑行情，直接把最新一份报告发到配置邮箱（测试用） / Resend latest report without fetching quotes")
+    parser.add_argument("--lang", choices=("zh", "en"), help="覆盖配置的语言 / Override the report language")
     args = parser.parse_args()
 
     cfg_path = Path(args.config)
     if not cfg_path.exists():
-        print(f"[错误] 找不到配置文件: {cfg_path}", file=sys.stderr)
+        print("Configuration file not found." if args.lang == "en" else "找不到配置文件。", file=sys.stderr)
         return 1
 
     config = json.loads(cfg_path.read_text(encoding="utf-8"))
+    language = args.lang or config.get("language", "zh")
+    if language not in ("zh", "en"):
+        parser.error("language 仅支持 zh 或 en / Choose zh or en")
+    config["language"] = language
+    en = language == "en"
+    if config.get("email"):
+        config["email"]["language"] = language
 
     if args.send_latest:
         if args.no_email:
-            parser.error("--send-latest 与 --no-email 不能同时使用")
+            parser.error("--send-latest conflicts with --no-email" if en else "--send-latest 与 --no-email 不能同时使用")
         return send_latest_report_email(config)
 
     if args.only_trading_day and not is_trading_day(dt.date.today()):
-        print(f"[跳过] 今日 ({dt.date.today().isoformat()}) 非 A 股交易日，不执行推送。")
+        print("Skipped non-trading day." if en else f"[跳过] 今日 ({dt.date.today().isoformat()}) 非 A 股交易日，不执行推送。")
         return 0
 
-    print("[0/5] 检查并同步最新 [持仓同步] 邮件...")
+    print("[0/6] Checking holdings sync…" if en else "[0/6] 检查并同步最新 [持仓同步] 邮件...")
     holdings_cfg, holdings_sync_info = sync_holdings_before_report(
         config,
         base_dir=BASE_DIR,
         skip_sync=args.no_holdings_sync,
     )
-    print(f"      -> {holdings_sync_info['summary_note']}")
+    print(locale_output.SYNC.get(holdings_sync_info.get("status"), "Sync status unknown") if en
+          else f"      -> {holdings_sync_info['summary_note']}")
 
     trade_date = resolve_trade_date(args.date or config.get("trade_date") or None)
     auto_slot, is_intraday = detect_slot_label(dt.datetime.now(), trade_date)
@@ -5652,11 +5686,12 @@ def main() -> int:
     output_dir = BASE_DIR / (config.get("output_dir") or "output")
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"[1/5] 目标交易日: {trade_date} ({slot_label})")
-    print("[2/5] 拉取大盘量能与情绪周期...")
+    print(f"[1/6] Trading date {trade_date} ({locale_output.SLOTS.get(slot_label, slot_label)})" if en
+          else f"[1/6] 目标交易日: {trade_date} ({slot_label})")
+    print("[2/6] Market turnover and sentiment…" if en else "[2/6] 拉取大盘量能与情绪周期...")
     market = fetch_market_overview(trade_date, output_dir=output_dir, is_intraday=is_intraday)
 
-    print("[3/5] 拉取涨停连板梯队与细分概念板块...")
+    print("[3/6] Limit-up streaks and themes…" if en else "[3/6] 拉取涨停连板梯队与细分概念板块...")
     ladder = fetch_limit_up_ladder(trade_date)
     all_concepts: list[str] = []
     watch_codes: set[str] = set()
@@ -5666,13 +5701,13 @@ def main() -> int:
     concepts = fetch_concept_boards(all_concepts, ladder.get("raw_zt_records", []))
 
     if is_intraday:
-        print("[4/5] 当前为盘中时段，跳过龙虎榜（龙虎榜盘后披露）...")
+        print("[4/6] Dragon–Tiger list available after close." if en else "[4/6] 当前为盘中时段，跳过龙虎榜（龙虎榜盘后披露）...")
         lhb = {"total_listed": 0, "watch_hits": [], "top_net_buy": [], "errors": []}
     else:
-        print("[4/5] 拉取龙虎榜席位数据...")
+        print("[4/6] Dragon–Tiger seats…" if en else "[4/6] 拉取龙虎榜席位数据...")
         lhb = fetch_lhb_summary(trade_date, watch_codes)
 
-    print("[5/6] 计算持仓股前复权技术指标与策略纪律...")
+    print("[5/6] Adjusted indicators and position limits…" if en else "[5/6] 计算持仓股前复权技术指标与策略纪律...")
     sh_pct = market.get("indices", {}).get("上证指数", {}).get("pct_chg")
     holdings_analysis = [analyze_holding(h, trade_date, sh_pct, is_intraday=is_intraday) for h in holdings_cfg]
     strategy_params = load_strategy_params(BASE_DIR)
@@ -5681,7 +5716,7 @@ def main() -> int:
         output_dir, trade_date, strategy_summary, index_trend=market.get("index_trend")
     )
 
-    print("[6/6] 验证上期候选池（T+1/T+3）、更新策略进化台账并筛选今日候选池...")
+    print("[6/6] Checking T+1/T+3 outcomes and screening candidates…" if en else "[6/6] 验证上期候选池（T+1/T+3）、更新策略进化台账并筛选今日候选池...")
     prev_review = verify_prev_candidates(output_dir, trade_date, offset=1)
     prev_review_t3 = verify_prev_candidates(output_dir, trade_date, offset=3)
     if not is_intraday:
@@ -5775,21 +5810,21 @@ def main() -> int:
         "paper_account": paper_snapshot,
     }
 
-    md_text = render_markdown_report(payload)
+    md_text = render_markdown_report(payload, language=language)
     md_path = output_dir / f"muse_report_{trade_date}.md"
     json_path = output_dir / f"muse_report_{trade_date}.json"
 
     md_path.write_text(md_text, encoding="utf-8")
     json_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
 
-    print(f"\n[完成] Markdown 报告: {md_path}")
-    print(f"[完成] JSON 数据包:   {json_path}")
+    print(f"\n[Done] Markdown · {md_path}" if en else f"\n[完成] Markdown 报告: {md_path}")
+    print(f"[Done] JSON · {json_path}" if en else f"[完成] JSON 数据包:   {json_path}")
 
     if not args.no_webhook and config.get("webhook_url"):
-        push_webhook(config["webhook_url"], payload, md_text)
+        push_webhook(config["webhook_url"], payload, md_text, language=language)
 
     if not args.no_email and config.get("email", {}).get("enabled") is True:
-        html_text = render_html_report(payload, compact_archive=(not is_intraday))
+        html_text = render_html_report(payload, compact_archive=(not is_intraday), language=language)
         push_email(
             config["email"],
             trade_date,
@@ -5810,6 +5845,6 @@ def main() -> int:
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except Exception:
-        traceback.print_exc()
+    except Exception as exc:
+        print(f"生成报告失败 / Report failed ({type(exc).__name__})", file=sys.stderr)
         sys.exit(1)

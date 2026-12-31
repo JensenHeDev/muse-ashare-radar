@@ -49,6 +49,7 @@ import numpy as np
 import pandas as pd
 import requests
 
+import report_locale as locale_output
 from strategy_evolution import load_strategy_params
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -1159,7 +1160,10 @@ def catchup_missed_days(
 # 命令行工具：status / tail / reset / catchup
 # ---------------------------------------------------------------------------
 
-def _print_dashboard(snap: dict[str, Any]) -> None:
+def _print_dashboard(snap: dict[str, Any], language: str = "zh") -> None:
+    if language == "en":
+        print("=== Muse · Paper account ===", *locale_output.paper_lines(snap), sep="\n")
+        return
     init_k = float(snap.get("initial_capital") or 65000.0) / 10000.0
     max_dd_s = "0.00%" if round(abs(float(snap["max_dd_pct"])), 2) == 0.0 else f"-{abs(float(snap['max_dd_pct'])):.2f}%"
     curr_dd_s = "0.00%" if round(abs(float(snap["curr_dd_pct"])), 2) == 0.0 else f"-{abs(float(snap['curr_dd_pct'])):.2f}%"
@@ -1230,6 +1234,7 @@ def send_tail_alert_email(
     snap: dict[str, Any],
     trade_date: str,
     config_path: Path = BASE_DIR / "config.json",
+    *, language: str | None = None,
 ) -> bool:
     """
     仅当 14:50 尾盘锁价真实触发了卖出事件时，发送一条简短高优先级邮件提醒（平时零打扰），
@@ -1306,6 +1311,16 @@ def send_tail_alert_email(
   </div>
 </body></html>"""
 
+    if (language or cfg.get("language")) == "en":
+        subject = f"[14:50 paper exit] {td} · {len(sell_events)} sell(s)"
+        plain, html_body = locale_output.render(subject, [
+            ("Paper exits", [locale_output.event(e) for e in sell_events]),
+            ("After the lock", [locale_output.fields(snap, {
+                "equity": "Equity CNY", "cash": "Cash CNY", "total_return_pct": "Return %",
+            })]),
+        ])
+        text_lines = [plain]
+
     msg = EmailMessage()
     msg["Subject"] = subject
     msg["From"] = sender
@@ -1332,28 +1347,30 @@ def send_tail_alert_email(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="本地 65,000 元前瞻模拟账户工具 (v3.3.0)")
+    parser = argparse.ArgumentParser(description="本地 65,000 元前瞻模拟账户工具 (v3.3.0) / Local paper account")
+    parser.add_argument("--lang", choices=("zh", "en"), help="输出语言 / Output language")
     sub = parser.add_subparsers(dest="cmd")
 
-    sub.add_parser("status", help="查看模拟账户当前总资产、持仓与明日挂单")
+    sub.add_parser("status", help="查看模拟账户当前总资产、持仓与明日挂单 / Show positions and pending orders")
 
-    p_tail = sub.add_parser("tail", help="14:50 尾盘实价锁单（零后视镜模式）")
-    p_tail.add_argument("--date", default="", help="交易日 YYYYMMDD，默认今天")
-    p_tail.add_argument("--only-trading-day", action="store_true", help="非 A 股交易日自动跳过（供定时任务使用）")
-    p_tail.add_argument("--no-email", action="store_true", help="禁止发送 14:50 卖出提醒邮件")
+    p_tail = sub.add_parser("tail", help="14:50 尾盘实价锁单（零后视镜模式） / Lock prices at 14:50")
+    p_tail.add_argument("--date", default="", help="交易日 YYYYMMDD，默认今天 / Trading date YYYYMMDD (default today)")
+    p_tail.add_argument("--only-trading-day", action="store_true", help="非 A 股交易日自动跳过（供定时任务使用） / Skip non-trading days")
+    p_tail.add_argument("--no-email", action="store_true", help="禁止发送 14:50 卖出提醒邮件 / Disable sell alerts")
 
-    p_reset = sub.add_parser("reset", help="重置模拟账户并可从最新战报加载首批挂单")
-    p_reset.add_argument("--capital", type=float, default=65000.0, help="初始本金（默认65000）")
-    p_reset.add_argument("--seed-report", default="", help="可选：从指定 muse_report_*.json 导入明日挂单")
+    p_reset = sub.add_parser("reset", help="重置模拟账户并可从最新战报加载首批挂单 / Reset the paper account")
+    p_reset.add_argument("--capital", type=float, default=65000.0, help="初始本金（默认65000） / Initial CNY balance")
+    p_reset.add_argument("--seed-report", default="", help="可选：从指定 muse_report_*.json 导入明日挂单 / Import pending orders from a report JSON")
 
-    sub.add_parser("catchup", help="补算漏跑交易日的模拟持仓与挂单")
+    sub.add_parser("catchup", help="补算漏跑交易日的模拟持仓与挂单 / Settle missed sessions")
 
     args = parser.parse_args()
     cmd = args.cmd or "status"
+    language = args.lang or "zh"
 
     if cmd == "status":
         acc = load_paper_account()
-        _print_dashboard(build_paper_snapshot(acc, mode_note="本地账本查询"))
+        _print_dashboard(build_paper_snapshot(acc, mode_note="本地账本查询"), language)
         return 0
     if cmd == "tail":
         if getattr(args, "only_trading_day", False):
@@ -1372,8 +1389,8 @@ def main() -> int:
             f"TAIL {td} | equity={snap['equity']:.2f} | pos={len(snap['positions'])} | events={len(snap['today_events'])} | {snap.get('mode_note', '')}"
         )
         if not getattr(args, "no_email", False) and snap.get("today_events"):
-            send_tail_alert_email(snap, td)
-        _print_dashboard(snap)
+            send_tail_alert_email(snap, td, language=args.lang)
+        _print_dashboard(snap, language)
         return 0
     if cmd == "reset":
         if args.seed_report:
@@ -1382,11 +1399,11 @@ def main() -> int:
             acc = create_empty_account(initial_capital=args.capital)
             save_paper_account(acc)
             snap = build_paper_snapshot(acc, mode_note=f"已重置本金为 {args.capital:.0f} 元")
-        _print_dashboard(snap)
+        _print_dashboard(snap, language)
         return 0
     if cmd == "catchup":
         snap = catchup_missed_days()
-        _print_dashboard(snap)
+        _print_dashboard(snap, language)
         return 0
     return 0
 
