@@ -54,6 +54,8 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 from holdings_sync import sync_holdings_before_report
+from eastmoney_signals import compute_eastmoney_kline_signals, screen_eastmoney_pool
+from watchlist_monitor import scan_eastmoney_watchlist_v4
 from paper_trader import (
     preview_intraday as paper_preview_intraday,
     settle_post_close as paper_settle_post_close,
@@ -477,7 +479,7 @@ def fetch_market_overview(
                     sz_amt, sz_prev_amt = amt_yi, prev_amt_yi
             except Exception as exc:
                 still_failed[name] = symbol
-                result["errors"].append(f"指数[{name}]拉取失败: {exc}")
+                result["errors"].append(f"指数[{name}]拉取失败: {type(exc).__name__}")
         failed_indices = still_failed
 
     if sh_amt is not None and sz_amt is not None:
@@ -517,7 +519,7 @@ def fetch_market_overview(
             if attempt == 0:
                 time.sleep(1.2)
             else:
-                breadth_errs.append(f"乐咕乐股: {exc}")
+                breadth_errs.append(f"乐咕乐股: {type(exc).__name__}")
 
     if not breadth_ok:
         try:
@@ -526,7 +528,7 @@ def fetch_market_overview(
                 result["breadth"] = sina_br
                 breadth_ok = True
         except Exception as exc:
-            breadth_errs.append(f"新浪财经: {exc}")
+            breadth_errs.append(f"新浪财经: {type(exc).__name__}")
 
     if not breadth_ok:
         try:
@@ -546,7 +548,7 @@ def fetch_market_overview(
                 }
                 breadth_ok = True
         except Exception as exc:
-            breadth_errs.append(f"东财: {exc}")
+            breadth_errs.append(f"东财: {type(exc).__name__}")
 
     if not breadth_ok and breadth_errs:
         result["errors"].append("全市场涨跌家数获取失败: " + "；".join(breadth_errs))
@@ -559,19 +561,19 @@ def fetch_market_overview(
         zt_df = ak.stock_zt_pool_em(date=trade_date)
         zt_count = 0 if zt_df is None else len(zt_df)
     except Exception as exc:
-        result["errors"].append(f"涨停池获取失败: {exc}")
+        result["errors"].append(f"涨停池获取失败: {type(exc).__name__}")
 
     try:
         zb_df = ak.stock_zt_pool_zbgc_em(date=trade_date)
         zb_count = 0 if zb_df is None else len(zb_df)
     except Exception as exc:
-        result["errors"].append(f"炸板池获取失败: {exc}")
+        result["errors"].append(f"炸板池获取失败: {type(exc).__name__}")
 
     try:
         dt_df = ak.stock_zt_pool_dtgc_em(date=trade_date)
         dt_count = 0 if dt_df is None else len(dt_df)
     except Exception as exc:
-        result["errors"].append(f"跌停池获取失败: {exc}")
+        result["errors"].append(f"跌停池获取失败: {type(exc).__name__}")
 
     try:
         prev_zt_df = ak.stock_zt_pool_previous_em(date=trade_date)
@@ -580,7 +582,7 @@ def fetch_market_overview(
             if pcol:
                 prev_zt_avg_pct = round(float(pd.to_numeric(prev_zt_df[pcol], errors="coerce").mean()), 2)
     except Exception as exc:
-        result["errors"].append(f"昨日涨停表现获取失败: {exc}")
+        result["errors"].append(f"昨日涨停表现获取失败: {type(exc).__name__}")
 
     zb_rate = None
     if zt_count is not None and zb_count is not None and (zt_count + zb_count) > 0:
@@ -614,7 +616,7 @@ def fetch_market_overview(
         result["index_trend"] = fetch_index_trend_snapshot()
     except Exception as exc:
         result["index_trend"] = {}
-        result["errors"].append(f"指数中周期趋势获取失败: {exc}")
+        result["errors"].append(f"指数中周期趋势获取失败: {type(exc).__name__}")
 
     return result
 
@@ -707,7 +709,7 @@ def fetch_limit_up_ladder(trade_date: str) -> dict[str, Any]:
                 "leader": f"{top_item['name']}({top_item['boards']}板)",
             })
     except Exception as exc:
-        out["errors"].append(f"连板梯队解析失败: {exc}")
+        out["errors"].append(f"连板梯队解析失败: {type(exc).__name__}")
 
     return out
 
@@ -850,14 +852,14 @@ def fetch_concept_boards(target_concepts: list[str], zt_records: list[dict[str, 
                                 amt_s = f"/成交{camt_yi}亿" if camt_yi else ""
                                 item["tier2_strong"].append(f"{cname}({code}, {fmt_signed(cpct, 2, '%')}, {tag}{amt_s})")
             except Exception as exc:
-                out["errors"].append(f"概念[{bname}]成分股梯队拉取失败: {exc}")
+                out["errors"].append(f"概念[{bname}]成分股梯队拉取失败: {type(exc).__name__}")
 
             item["tier1_leaders"] = item["tier1_leaders"][:6]
             item["tier2_strong"] = item["tier2_strong"][:6]
             item["tier3_first_zt"] = item["tier3_first_zt"][:6]
             out["holding_concepts"].append(item)
     except Exception as exc:
-        out["errors"].append(f"概念板块数据获取失败: {exc}")
+        out["errors"].append(f"概念板块数据获取失败: {type(exc).__name__}")
 
     return out
 
@@ -938,7 +940,7 @@ def fetch_lhb_summary(trade_date: str, watch_codes: set[str]) -> dict[str, Any]:
         if "NoneType" in err_msg and trade_date == now.strftime("%Y%m%d") and now.hour < 17:
             out["errors"].append("龙虎榜暂未披露（交易所通常在 16:30–17:00 后陆续公布，建议 17:15 运行终版）")
         else:
-            out["errors"].append(f"龙虎榜获取失败: {exc}")
+            out["errors"].append(f"龙虎榜获取失败: {type(exc).__name__}")
 
     return out
 
@@ -1259,6 +1261,13 @@ def analyze_holding(
             df["pct_chg"] = df["close"].pct_change() * 100.0
 
         df = compute_indicators(df)
+        try:
+            amt_now = safe_float(df.iloc[-1].get("amount"))
+            res["eastmoney_signals"] = compute_eastmoney_kline_signals(
+                df, amount_yi=(amt_now / 1e8 if amt_now is not None else None)
+            )
+        except Exception:
+            res["eastmoney_signals"] = {}
         row = df.iloc[-1]
         prev = df.iloc[-2] if len(df) >= 2 else row
 
@@ -1407,7 +1416,7 @@ def analyze_holding(
             res["bearish_points"].append(f"{break_prefix} MA5/MA10 短期均线，承接偏弱")
 
     except Exception as exc:
-        res["error"] = f"持仓分析失败: {exc}"
+        res["error"] = f"持仓分析失败: {type(exc).__name__}"
 
     # 补充巨潮近10日官方公告（独立直连官方源，异常时静默降级不影响主流程）
     res["announcements"] = fetch_cninfo_announcements(code, trade_date, days=10, limit=5)
@@ -2405,6 +2414,7 @@ def evaluate_strategy_signals(
             "action_hint": action_hint,
             "dynamic_exit": dyn_exit,
             "v33_analysis": v33_analysis,
+            "eastmoney_signals": h.get("eastmoney_signals") or {},
             "alerts": alerts,
         })
 
@@ -2833,6 +2843,7 @@ def screen_mainline_candidates(
         "source_boards": [],
         "excluded_by_anno": 0,
         "items": [],
+        "eastmoney_picks": [],
         "errors": [],
     }
 
@@ -2891,7 +2902,7 @@ def screen_mainline_candidates(
                     }
             time.sleep(0.15)
         except Exception as exc:
-            out["errors"].append(f"候选池概念[{bname}]成分股拉取失败: {exc}")
+            out["errors"].append(f"候选池概念[{bname}]成分股拉取失败: {type(exc).__name__}")
 
     # 兜底/补充：若东财概念限流导致主池不足 12 只，自动切换/补充「新浪全市场成交前240活跃回踩池 + 龙虎榜」（全免东财 push2）
     if len(pool) < 12:
@@ -3208,6 +3219,9 @@ def screen_mainline_candidates(
             "order_hint": plan["order_hint"],
             "reason": " + ".join(tags[:3]),
             "anno_note": "近10日无风险公告",
+            "eastmoney_signals": compute_eastmoney_kline_signals(
+                kline_map.get(cand["code"]), amount_yi=cand["amount_yi"]
+            ),
         })
 
     scored.sort(key=lambda x: (x["score"], x["amount_yi"]), reverse=True)
@@ -3232,7 +3246,131 @@ def screen_mainline_candidates(
             break
 
     out["items"] = final_items
+    out["eastmoney_picks"] = screen_eastmoney_pool(
+        kline_map, {c["code"]: c for c in pre_list}, limit=12
+    )
     return out
+
+
+def scan_market_active_eastmoney_picks(
+    trade_date: str,
+    strategy: dict[str, Any] | None = None,
+    params: dict[str, Any] | None = None,
+    extra_picks: list[dict[str, Any]] | None = None,
+    max_pool: int = 300,
+    max_picks: int = 12,
+) -> dict[str, Any]:
+    """扫描全市场成交额 Top 300 活跃股并合并自选/候选池，生成东财精选启动池与模拟盘挂单。"""
+    cfg = params or load_strategy_params(BASE_DIR)
+    pe_cfg = cfg.get("paper_eastmoney") or {}
+    max_orders = int(pe_cfg.get("max_orders") or 5)
+    reg_info = (strategy or {}).get("market_regime_info") or classify_market_regime(None, cfg)
+    env_grade = str((strategy or {}).get("env_grade") or "结构震荡")
+    index_ma10_ok = (strategy or {}).get("index_ma10_ok", True)
+    seas = get_seasonal_profile(trade_date, cfg)
+    is_caution = bool(seas.get("is_caution_month", False))
+
+    pool_rows = fetch_sina_active_pool(limit=max_pool)
+    active_meta: dict[str, dict[str, Any]] = {}
+    for sr in pool_rows:
+        code = str(sr.get("code") or "").zfill(6)
+        cname = str(sr.get("name") or "")
+        if not is_tradable_code(code, cfg) or "ST" in cname.upper():
+            continue
+        amt_yi = safe_float(sr.get("amount_yi")) or 0.0
+        if amt_yi < 1.5:
+            continue
+        active_meta[code] = {
+            "code": code,
+            "name": cname,
+            "board": "全市场活跃",
+            "pct_chg": safe_float(sr.get("pct_chg")) or 0.0,
+            "amount_yi": amt_yi,
+        }
+
+    kline_map: dict[str, pd.DataFrame | None] = {}
+    if active_meta:
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=12) as ex:
+            futs = {ex.submit(fetch_tencent_qfq_kline, code, 65): code for code in active_meta}
+            for fut, code_k in futs.items():
+                try:
+                    kline_map[code_k] = fut.result()
+                except Exception:
+                    kline_map[code_k] = None
+
+    market_picks = screen_eastmoney_pool(kline_map, active_meta, limit=60)
+    merged_map: dict[str, dict[str, Any]] = {}
+    for item in (market_picks + (extra_picks or [])):
+        c_code = str(item.get("code") or "").zfill(6)
+        if not c_code:
+            continue
+        if c_code not in merged_map or float(item.get("score") or 0.0) > float(merged_map[c_code].get("score") or 0.0):
+            merged_map[c_code] = item
+
+    all_hits = list(merged_map.values())
+    all_hits.sort(
+        key=lambda x: (
+            bool(x.get("passed_indicator_filter", True)),
+            float(x.get("score") or 0.0),
+            x.get("screener_type") == "20日突破",
+            float(x.get("amount_yi") or 0.0),
+        ),
+        reverse=True,
+    )
+
+    # 筛选通过主副图二次打分过滤的标的，生成模拟盘动态交易计划挂单
+    trade_orders: list[dict[str, Any]] = []
+    for p in all_hits:
+        if not p.get("passed_indicator_filter", True):
+            continue
+        close = float(p.get("close") or 0.0)
+        if close <= 0:
+            continue
+        plan = compute_dynamic_trade_plan(
+            code=p["code"],
+            close=close,
+            ma5=float(p.get("ma5") or close),
+            ma10=float(p.get("ma10") or close),
+            ma20=float(p.get("ma20") or close),
+            atr14=p.get("atr14"),
+            regime_info=reg_info,
+            params=cfg,
+            is_caution_month=is_caution,
+            env_grade=env_grade,
+            index_ma10_ok=index_ma10_ok,
+        )
+        trade_orders.append({
+            "code": p["code"],
+            "name": p["name"],
+            "board": p.get("board") or p.get("screener_type") or "东财精选",
+            "close": round(close, 2),
+            "pct_chg": round(float(p.get("pct_chg") or 0.0), 2),
+            "amount_yi": round(float(p.get("amount_yi") or 0.0), 2),
+            "entry_low": plan["entry_low"],
+            "entry_high": plan["entry_high"],
+            "entry_zone": plan["entry_zone"],
+            "stop_loss_ref": plan["stop_loss_ref"],
+            "breakeven_trigger": plan["breakeven_trigger"],
+            "breakeven_stop": plan["breakeven_stop"],
+            "take_profit_1": plan["take_profit_1"],
+            "rr_ratio": plan["rr_ratio"],
+            "order_hint": plan["order_hint"],
+            "screener_type": p.get("screener_type", ""),
+            "filter_reason": p.get("filter_reason", ""),
+            "signal_source": "eastmoney",
+            "bypass_regime_gate": pe_cfg.get("enabled") is True and pe_cfg.get("respect_regime_gate") is False,
+        })
+        if len(trade_orders) >= max_orders:
+            break
+
+    return {
+        "scanned_market_count": len(active_meta),
+        "total_hits": len(all_hits),
+        "picks": all_hits[:max_picks],
+        "trade_orders": trade_orders,
+    }
 
 
 def compute_etf_overlay_plan(
@@ -3369,12 +3507,12 @@ def compute_etf_overlay_plan(
             f"现价 {target['close']:.3f} ｜ 守MA20({target['ma20']:.3f})/MA60({target['ma60']:.3f})]{qdii_warn}"
         )
     else:
-        action_summary = "五宝全部未达标（破MA20/MA60或动量≤0），明日闲置资金全部空仓退守货币ETF/现金"
+        action_summary = "轮动池全部未达标（破MA20/MA60或动量≤0），明日闲置资金全部空仓退守货币ETF/现金"
 
     return {
         "enabled": True,
         "trade_date": trade_date,
-        "name": str(ecfg.get("name") or "T+0五宝闲置现金跨资产轮动"),
+        "name": str(ecfg.get("name") or "T+0六宝闲置现金跨资产轮动"),
         "idle_alloc_pct": idle_alloc_pct,
         "rebalance_days": rebalance_days,
         "max_premium_pct": max_premium_pct,
@@ -3392,6 +3530,56 @@ def compute_etf_overlay_plan(
 # ---------------------------------------------------------------------------
 # 生成 Muse Space 专用 Markdown 报告
 # ---------------------------------------------------------------------------
+
+def _summarize_paper_status(
+    paper: dict[str, Any],
+    reg_info: dict[str, Any] | None,
+    etf_ov: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    reg = reg_info or {}
+    etf = etf_ov or {}
+    held_cnt = len(paper.get("positions") or [])
+    max_pos_cap = max(1, int(reg.get("max_positions") or 3))
+    max_hold_days = int(reg.get("max_hold_days") or 10)
+    reg_label = str(reg.get("regime_label") or "结构震荡")
+    pend_cnt = len(paper.get("pending_orders") or [])
+    rem_slots = max(0, max_pos_cap - held_cnt)
+
+    if rem_slots == 0:
+        slot_summary = f"持仓 {held_cnt}/{max_pos_cap} 仓（已满额，需先卖出腾仓）"
+    elif pend_cnt > 0:
+        slot_summary = f"持仓 {held_cnt}/{max_pos_cap} 仓 · 明日挂单 {pend_cnt} 只（最多新开 {min(pend_cnt, rem_slots)} 仓）"
+    else:
+        slot_summary = f"持仓 {held_cnt}/{max_pos_cap} 仓 · 明日无新挂单"
+
+    quiet_reason = ""
+    if not (paper.get("today_events") or []):
+        parts: list[str] = []
+        if held_cnt >= max_pos_cap:
+            parts.append(f"已满 {held_cnt}/{max_pos_cap} 仓（{reg_label}），持仓未触发止损/止盈/满{max_hold_days}日换股")
+        elif held_cnt > 0:
+            parts.append(f"持仓未触发止损/止盈/满{max_hold_days}日换股，昨日挂单未触及低吸价")
+        else:
+            parts.append("昨日挂单未触及低吸价或处于观望窗口")
+        if etf.get("enabled"):
+            etf_total = len(etf.get("items") or [])
+            etf_qual = int(etf.get("qualified_count") or 0)
+            if not etf.get("target") and etf_total > 0:
+                parts.append(f"T+0 ETF {etf_qual}/{etf_total} 达标")
+            elif paper.get("etf_position"):
+                parts.append("T+0 ETF 维持持仓")
+        quiet_reason = "今日无成交：" + "；".join(parts)
+
+    return {
+        "held_cnt": held_cnt,
+        "max_pos_cap": max_pos_cap,
+        "max_hold_days": max_hold_days,
+        "rem_slots": rem_slots,
+        "pend_cnt": pend_cnt,
+        "slot_summary": slot_summary,
+        "quiet_reason": quiet_reason,
+    }
+
 
 def render_markdown_report(payload: dict[str, Any]) -> str:
     td = payload["trade_date"]
@@ -3682,7 +3870,7 @@ def render_markdown_report(payload: dict[str, Any]) -> str:
 
     etf_ov = payload.get("etf_overlay") or {}
     if etf_ov.get("enabled") and etf_ov.get("items"):
-        lines.append(f"## 六、v4.0 闲置现金 T+0 ETF 跨资产轮动（{etf_ov.get('qualified_count', 0)}/5 达标｜闲置投入 {int(etf_ov.get('idle_alloc_pct', 0.5)*100)}%）")
+        lines.append(f"## 六、v4.0 闲置现金 T+0 ETF 跨资产轮动（{etf_ov.get('qualified_count', 0)}/{len(etf_ov.get('items') or [])} 达标｜闲置投入 {int(etf_ov.get('idle_alloc_pct', 0.5)*100)}%）")
         lines.append(f"- 执行结论：{etf_ov.get('action_summary', '')}")
         if etf_ov.get("runner_up"):
             ru = etf_ov["runner_up"]
@@ -3697,9 +3885,50 @@ def render_markdown_report(payload: dict[str, Any]) -> str:
             )
         lines.append("")
 
+    wl_mon = payload.get("watchlist_monitor") or {}
+    if wl_mon.get("enabled"):
+        wl_buys = wl_mon.get("buy_signals") or []
+        wl_s2 = wl_mon.get("stage2_watch") or []
+        lines.append(
+            f"## 东方财富自选池 v{wl_mon.get('version', '4.0.1')} 自动监控"
+            f"（共 {wl_mon.get('total_watchlist_codes', 0)} 只可交易A股 ｜ 活跃扫描 {wl_mon.get('active_scanned_count', 0)} 只 ｜ "
+            f"触发买点 **{len(wl_buys)}** 只 ｜ Stage-2蓄势 **{wl_mon.get('stage2_total_count', len(wl_s2))}** 只）"
+        )
+        if wl_buys:
+            lines.append("- **今日触发 v4.0.1 低吸买点**：")
+            for w in wl_buys:
+                g_tag = f" [{'/'.join(w['groups'][:2])}]" if w.get("groups") else ""
+                r_tag = " ⭐双向共振" if w.get("is_resonance") else ""
+                s_tag = " [当月主线]" if w.get("seasonal_hit") else ""
+                ez_s = f" ｜ 低吸区 **{w['entry_zone']}**" if w.get("entry_zone") else ""
+                oh_s = f" ｜ {w['order_hint']}" if w.get("order_hint") else ""
+                lines.append(
+                    f"  - 🎯 **{w['name']} ({w['code']})**{g_tag}{r_tag}{s_tag}：收 {w['close']:.2f} ({fmt_signed(w.get('pct_chg'), 2, '%')}) ｜ "
+                    f"额 {w['amount_yi']:.1f}亿 ｜ RSI6 {w['rsi6']} / 量比 {w['vol_ratio']}{ez_s} ｜ "
+                    f"ATR止损 **{w['stop_loss_ref']:.2f}** (-{w['sl_pct']}%) ｜ 1R保本 {w['breakeven_trigger']:.2f} ｜ 第一止盈 {w['take_profit_1']:.2f}{oh_s}"
+                )
+        else:
+            lines.append("- 今日自选池 **0 只** 满足全部严格回踩买点条件。")
+        if wl_s2:
+            lines.append("- **Stage-2 多头蓄势最强 Top 5（重点盯回踩 / 降温）**：")
+            for w in wl_s2[:5]:
+                g_tag = f" [{'/'.join(w['groups'][:2])}]" if w.get("groups") else ""
+                miss_s = "、".join(w.get("missing") or [])
+                mom_s = f" ｜ 20日 {w['mom20_pct']:+.1f}%" if w.get("mom20_pct") is not None else ""
+                lines.append(
+                    f"  - 👀 **{w['name']} ({w['code']})**{g_tag}：收 {w['close']:.2f} ({fmt_signed(w.get('pct_chg'), 2, '%')}) ｜ "
+                    f"额 {w['amount_yi']:.1f}亿{mom_s} ｜ RSI6 {w['rsi6']} ｜ 待满足：{miss_s}"
+                )
+        lines.append("")
+
     paper = payload.get("paper_account") or {}
     if paper and paper.get("equity") is not None:
         init_k = paper.get("initial_capital", 65000.0) / 10000.0
+        p_meta = _summarize_paper_status(
+            paper,
+            (payload.get("strategy") or {}).get("market_regime_info"),
+            payload.get("etf_overlay"),
+        )
         lines.append(f"## 六、{init_k:.1f} 万本地模拟账户实时看板（v3.3.0 前瞻验真）")
         lines.append(
             f"- 账户净值：**{paper['equity']:.2f} 元**（本金 {paper['initial_capital']:.0f} 元 ｜ "
@@ -3708,7 +3937,7 @@ def render_markdown_report(payload: dict[str, Any]) -> str:
         )
         wr_s = f"{paper['win_rate_pct']:.1f}%" if paper.get("win_rate_pct") is not None else "暂无"
         lines.append(
-            f"- 仓位结构：可用现金 {paper['cash']:.2f} 元 ｜ 持仓市值 {paper['market_value']:.2f} 元（仓位 {paper['position_ratio_pct']:.1f}%）｜ "
+            f"- 仓位结构：{p_meta['slot_summary']} ｜ 可用现金 {paper['cash']:.2f} 元 ｜ 持仓市值 {paper['market_value']:.2f} 元（仓位 {paper['position_ratio_pct']:.1f}%）｜ "
             f"已平仓 {paper.get('closed_trades_count', 0)} 笔（胜率 {wr_s}）｜ 模式：{paper.get('mode_note', '')}"
         )
         p_pos = paper.get("positions") or []
@@ -3719,7 +3948,7 @@ def render_markdown_report(payload: dict[str, Any]) -> str:
                 lines.append(
                     f"  - **{p['name']} ({p['code']})**{tag}：{p['shares']}股 ｜ 成本 {p['buy_price']:.2f} → 现价 {p['last_price']:.2f} "
                     f"({fmt_signed(p.get('pnl_pct'), 2, '%')} / {fmt_signed(p.get('pnl_yuan'), 0, '元')}) ｜ "
-                    f"止损 {p['stop_loss']:.2f} ｜ 1R保本 {fmt_num(p.get('be_trigger'))} ｜ 第一止盈 {p['tp1']:.2f} ｜ 持有{p['hold_days']}日"
+                    f"止损 {p['stop_loss']:.2f} ｜ 1R保本 {fmt_num(p.get('be_trigger'))} ｜ 第一止盈 {p['tp1']:.2f} ｜ 持有{p['hold_days']}/{p_meta['max_hold_days']}日"
                 )
         else:
             lines.append("- 当前模拟持仓：空仓")
@@ -3731,6 +3960,8 @@ def render_markdown_report(payload: dict[str, Any]) -> str:
                 lines.append(
                     f"  - [{e.get('action')}] **{e.get('name')} ({e.get('code')})** {e.get('shares')}股 @ {e.get('price'):.2f}{pnl_t} ｜ {e.get('reason', '')}"
                 )
+        elif p_meta["quiet_reason"]:
+            lines.append(f"- {p_meta['quiet_reason']}")
         p_ord = paper.get("pending_orders") or []
         if p_ord:
             ord_s = " ；".join(
@@ -4291,13 +4522,18 @@ def render_html_report(payload: dict[str, Any], compact_archive: bool = False) -
         p_ret = paper.get("total_return_pct")
         p_c = chg_color(p_ret)
         init_k = float(paper.get("initial_capital") or 65000.0) / 10000.0
+        p_meta = _summarize_paper_status(
+            paper,
+            (payload.get("strategy") or {}).get("market_regime_info"),
+            payload.get("etf_overlay"),
+        )
         p_pos = paper.get("positions") or []
         if p_pos:
             p_pos_rows = "".join(
                 f"""<tr>
                   <td style="padding:5px 6px;border-bottom:1px solid #E2E8F0;font-weight:600;color:#0F172A;">{esc(str(p['name']))} <span style="color:#64748B;font-weight:400;font-size:10px;">{esc(str(p['code']))} · {p['shares']}股</span></td>
                   <td style="padding:5px 6px;border-bottom:1px solid #E2E8F0;text-align:right;font-size:11px;color:{chg_color(p.get('pnl_pct'))};font-weight:700;">{esc(fmt_signed(p.get('pnl_pct'), 2, '%'))}<div style="font-size:10px;font-weight:400;">{esc(fmt_signed(p.get('pnl_yuan'), 0, '元'))}</div></td>
-                  <td style="padding:5px 6px;border-bottom:1px solid #E2E8F0;text-align:right;font-size:10px;color:#475569;">损 {p['stop_loss']:.2f} · 盈 {p['tp1']:.2f}<div style="color:#2563EB;">1R {esc(fmt_num(p.get('be_trigger')))} · {p['hold_days']}日</div></td>
+                  <td style="padding:5px 6px;border-bottom:1px solid #E2E8F0;text-align:right;font-size:10px;color:#475569;">损 {p['stop_loss']:.2f} · 盈 {p['tp1']:.2f}<div style="color:#2563EB;">1R {esc(fmt_num(p.get('be_trigger')))} · 持{p['hold_days']}/{p_meta['max_hold_days']}日</div></td>
                 </tr>"""
                 for p in p_pos
             )
@@ -4320,6 +4556,8 @@ def render_html_report(payload: dict[str, Any], compact_archive: bool = False) -
                 for e in p_ev
             )
             p_ev_html = f'<div style="background:#FEFCE8;border:1px solid #FEF08A;border-radius:6px;padding:6px 8px;margin-top:8px;"><div style="font-size:11px;font-weight:700;color:#854D0E;">今日模拟成交 ({len(p_ev)}笔)</div>{ev_lines}</div>'
+        elif p_meta["quiet_reason"]:
+            p_ev_html = f'<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:6px;padding:6px 8px;margin-top:8px;font-size:11px;color:#64748B;">{esc(p_meta["quiet_reason"])}</div>'
 
         p_ord = paper.get("pending_orders") or []
         p_ord_html = ""
@@ -4328,7 +4566,12 @@ def render_html_report(payload: dict[str, Any], compact_archive: bool = False) -
                 f"{o['name']}({o['code']}) 吸≤{o['entry_high']:.2f}/损{o['stop_loss_ref']:.2f}/盈{o['take_profit_1']:.2f}"
                 for o in p_ord[:5]
             )
-            p_ord_html = f'<div style="font-size:11px;color:#475569;margin-top:6px;line-height:1.45;"><strong>明日挂单({len(p_ord)}只)：</strong>{esc(ord_txt)}</div>'
+            ord_lbl = (
+                f"明日备选挂单({len(p_ord)}只，需先卖出腾仓)："
+                if p_meta["rem_slots"] == 0
+                else f"明日挂单({len(p_ord)}只，最多新开{min(len(p_ord), p_meta['rem_slots'])}仓)："
+            )
+            p_ord_html = f'<div style="font-size:11px;color:#475569;margin-top:6px;line-height:1.45;"><strong>{ord_lbl}</strong>{esc(ord_txt)}</div>'
 
         paper_card_html = f"""
     <!-- 模块 6：本地模拟账户实时看板 -->
@@ -4336,7 +4579,7 @@ def render_html_report(payload: dict[str, Any], compact_archive: bool = False) -
       <div style="font-size:15px;font-weight:700;color:#0F172A;margin-bottom:8px;">六、{init_k:.1f} 万本地模拟账户看板（v3.3.0 前瞻验真）</div>
       <div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.5;">
         总资产 <strong style="font-size:14px;color:#0F172A;">{paper['equity']:.2f} 元</strong> ｜ 累计 <strong style="color:{p_c};">{esc(fmt_signed(p_ret, 2, '%'))}</strong> ({esc(fmt_signed(paper.get('net_pnl_yuan'), 0, '元'))}) ｜ 最大回撤 <strong>{esc(fmt_dd(paper.get('max_dd_pct')))}</strong><br/>
-        <span style="font-size:11px;color:#64748B;">现金 {paper['cash']:.0f}元 · 市值 {paper['market_value']:.0f}元 ({paper['position_ratio_pct']:.1f}%) · {esc(str(paper.get('mode_note', '')))}</span>
+        <span style="font-size:11px;color:#64748B;">{esc(p_meta['slot_summary'])} · 现金 {paper['cash']:.0f}元 · 市值 {paper['market_value']:.0f}元 ({paper['position_ratio_pct']:.1f}%)</span>
       </div>
       {p_pos_html}
       {p_ev_html}
@@ -4486,7 +4729,7 @@ def push_webhook(webhook_url: str, payload: dict[str, Any], markdown_text: str) 
         )
         print(f"[Webhook] 推送状态: HTTP {resp.status_code}")
     except Exception as exc:
-        print(f"[Webhook] 推送失败: {exc}", file=sys.stderr)
+        print(f"[Webhook] 推送失败: {type(exc).__name__}", file=sys.stderr)
 
 
 def push_email(
@@ -4500,7 +4743,7 @@ def push_email(
     subject_tag: str = "",
 ) -> bool:
     """将复盘报告通过 SMTP（默认 Gmail）发送到指定邮箱，同时含纯文本（供 Muse 读取）与精排 HTML（供手机/电脑阅读）。"""
-    if not email_cfg or not email_cfg.get("enabled"):
+    if not email_cfg or email_cfg.get("enabled") is not True:
         return False
 
     smtp_host = str(email_cfg.get("smtp_host") or "smtp.gmail.com").strip()
@@ -4555,10 +4798,10 @@ def push_email(
                 server.ehlo()
                 server.login(sender, password)
                 server.send_message(msg)
-        print(f"[Email] 推送成功 -> {recipient} | 主题: {msg['Subject']}")
+        print("[Email] 推送成功")
         return True
     except Exception as exc:
-        print(f"[Email] 推送失败: {exc}", file=sys.stderr)
+        print(f"[Email] 推送失败: {type(exc).__name__}", file=sys.stderr)
         return False
 
 
@@ -4630,24 +4873,54 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
                 txt.append(f"  空仓视角(假设未买)：{cs['headline']}")
                 if cs.get("plan_line"):
                     txt.append(f"  新波段参考：{cs['plan_line']}")
+            em = chk.get("eastmoney_signals") or {}
+            if em.get("summary_tag"):
+                txt.append(f"  东财同款信号：{em['summary_tag']}")
         txt.append("")
 
     txt.append(f"二、明日 v4.0 个股候选挂单表（{len(cand_items)} 只）")
     if cand_items:
         for i, c in enumerate(cand_items, 1):
+            em_c = c.get("eastmoney_signals") or {}
+            em_c_s = f" ｜ 东财:{em_c['trend_state']}({em_c['hist_state']})" if em_c.get("trend_state") else ""
             txt.append(
                 f"{i}. {c['name']} ({c['code']}) 现价 {fmt_num(c.get('close'))} ｜ 低吸 {c.get('entry_zone')} ｜ "
                 f"ATR损 {fmt_num(c.get('stop_loss_ref'))} ｜ 1R保本 {fmt_num(c.get('breakeven_trigger'))}→{fmt_num(c.get('breakeven_stop'))} ｜ "
-                f"第一止盈 {fmt_num(c.get('take_profit_1'))} ｜ {c.get('order_hint') or c.get('max_pos_hint', '')}"
+                f"第一止盈 {fmt_num(c.get('take_profit_1'))} ｜ {c.get('order_hint') or c.get('max_pos_hint', '')}{em_c_s}"
             )
     else:
         txt.append(f"- 今日已扫描 {cands.get('scanned_count', 0)} 只回踩标的，0 只满足全部严格条件，空仓观望。")
     txt.append("")
 
+    wl_mon = payload.get("watchlist_monitor") or {}
+    em_raw = (cands.get("eastmoney_picks") or []) + (wl_mon.get("eastmoney_picks") or [])
+    em_seen: set[str] = set()
+    em_picks: list[dict[str, Any]] = []
+    for ep in em_raw:
+        ep_code = str(ep.get("code") or "")
+        if ep_code and ep_code not in em_seen:
+            em_seen.add(ep_code)
+            em_picks.append(ep)
+    em_picks.sort(key=lambda x: (x.get("screener_type") == "20日突破", float(x.get("amount_yi") or 0.0)), reverse=True)
+    em_picks = em_picks[:12]
+
+    txt.append(f"二B、东方财富同款·精选启动池（{len(em_picks)} 只）")
+    if em_picks:
+        for i, ep in enumerate(em_picks, 1):
+            sub_s = "·".join(ep.get("sub_signals") or [])
+            sub_part = f" · {sub_s}" if sub_s else ""
+            txt.append(
+                f"{i}. {ep['name']} ({ep['code']}) [{ep['screener_type']}{sub_part}] 收{ep['close']:.2f}({ep['pct_chg']:+.2f}%) ｜ "
+                f"生命线{ep['ema10']:.2f} · 压力轨{ep['upper_band']:.2f}(距{ep['dist_upper_pct']:+.1f}%)"
+            )
+    else:
+        txt.append(f"- 今日扫描活跃池({cands.get('scanned_count', 0)}只)+自选池({wl_mon.get('active_scanned_count', 0)}只)，0 只触发精选启动。")
+    txt.append("")
+
     etf_ov = payload.get("etf_overlay") or {}
     if etf_ov.get("enabled") and etf_ov.get("items"):
         tgt = etf_ov.get("target")
-        txt.append(f"三、v4.0 T+0 闲置现金 ETF 轮动（{etf_ov.get('qualified_count', 0)}/5 达标 · 闲置50%）")
+        txt.append(f"三、v4.0 T+0 闲置现金 ETF 轮动（{etf_ov.get('qualified_count', 0)}/{len(etf_ov.get('items') or [])} 达标 · 闲置{int(etf_ov.get('idle_alloc_pct', 0.5)*100)}%）")
         if tgt:
             txt.append(
                 f"- 首选停泊：{tgt['name']}({tgt['code']}) 现价 {tgt['close']:.3f} ｜ 20日动量 {tgt['mom20_pct']:+.2f}% ｜ "
@@ -4657,20 +4930,56 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
                 alts_s = (" ｜ 同类替代：" + "/".join(tgt["alternatives"])) if tgt.get("alternatives") else ""
                 txt.append(f"  ⚠️ 跨境QDII提醒：买入前确认IOPV溢价率≤{etf_ov.get('max_premium_pct', 3.0):.0f}%{alts_s}")
         else:
-            txt.append("- 五宝均破MA20/MA60或动量≤0，闲置资金全部退守货币ETF/现金")
+            txt.append("- 轮动池均破MA20/MA60或动量≤0，闲置资金全部退守货币ETF/现金")
         txt.append(f"- 打底现金：{etf_ov.get('cash_park_hint', '')}")
+        txt.append("")
+
+    wl_mon = payload.get("watchlist_monitor") or {}
+    if wl_mon.get("enabled"):
+        wl_buys = wl_mon.get("buy_signals") or []
+        wl_s2 = wl_mon.get("stage2_watch") or []
+        txt.append(
+            f"三B、我的自选股 v{wl_mon.get('version', '4.0.1')} 监控"
+            f"（扫描{wl_mon.get('active_scanned_count', 0)}只 · 买点{len(wl_buys)}只 · 蓄势{wl_mon.get('stage2_total_count', len(wl_s2))}只）"
+        )
+        if wl_buys:
+            for w in wl_buys[:6]:
+                r_tag = " ⭐双向共振" if w.get("is_resonance") else ""
+                ez_s = f" ｜ 低吸 {w['entry_zone']}" if w.get("entry_zone") else ""
+                oh_s = f" ｜ {w['order_hint']}" if w.get("order_hint") else ""
+                txt.append(
+                    f"- [买点] {w['name']}({w['code']}){r_tag} 收{w['close']:.2f}({fmt_signed(w.get('pct_chg'), 2, '%')}){ez_s} ｜ "
+                    f"ATR止损 {w['stop_loss_ref']:.2f} / 1R保本 {w['breakeven_trigger']:.2f} / 第一止盈 {w['take_profit_1']:.2f}{oh_s}"
+                )
+        else:
+            txt.append("- 今日自选池 0 只触发买点。")
+        if wl_s2:
+            txt.append(
+                "- 最强蓄势Top5：" + " ；".join(
+                    f"{w['name']}({w['code']} 20日{w.get('mom20_pct', 0):+.1f}%/RSI{w['rsi6']})" for w in wl_s2[:5]
+                )
+            )
         txt.append("")
 
     if paper and paper.get("equity") is not None:
         init_k = float(paper.get("initial_capital") or 65000.0) / 10000.0
+        p_meta = _summarize_paper_status(paper, reg_info, etf_ov)
         txt.append(f"四、{init_k:.1f} 万本地模拟账户看板")
         txt.append(
             f"- 总资产 {paper['equity']:.2f} 元（净盈亏 {fmt_signed(paper.get('net_pnl_yuan'), 2, '元')} / "
             f"{fmt_signed(paper.get('total_return_pct'), 2, '%')} ｜ 最大回撤 {fmt_dd(paper.get('max_dd_pct'))}）"
         )
-        txt.append(f"- 现金 {paper['cash']:.2f} 元 ｜ 市值 {paper['market_value']:.2f} 元（仓位 {paper['position_ratio_pct']:.1f}%）")
-        for e in (paper.get("today_events") or []):
-            txt.append(f"  今日成交 [{e.get('action')}] {e.get('name')}({e.get('code')}) {e.get('shares')}股 @ {e.get('price'):.2f} | {e.get('reason','')}")
+        txt.append(f"- {p_meta['slot_summary']} ｜ 现金 {paper['cash']:.2f} 元 ｜ 市值 {paper['market_value']:.2f} 元（仓位 {paper['position_ratio_pct']:.1f}%）")
+        for p in (paper.get("positions") or []):
+            txt.append(
+                f"  持仓 {p['name']}({p['code']}) {p['shares']}股 | {fmt_signed(p.get('pnl_pct'), 2, '%')} | "
+                f"损 {p['stop_loss']:.2f} / 盈 {p['tp1']:.2f} | 持{p['hold_days']}/{p_meta['max_hold_days']}日"
+            )
+        if paper.get("today_events"):
+            for e in paper["today_events"]:
+                txt.append(f"  今日成交 [{e.get('action')}] {e.get('name')}({e.get('code')}) {e.get('shares')}股 @ {e.get('price'):.2f} | {e.get('reason','')}")
+        elif p_meta["quiet_reason"]:
+            txt.append(f"- {p_meta['quiet_reason']}")
         if paper.get("pending_orders"):
             txt.append(
                 "- 明日模拟挂单：" + " ；".join(
@@ -4790,87 +5099,38 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
                 cs = v33.get("clean_slate") or {}
                 cs_st = cs.get("status", "skip")
                 cs_t = str(cs.get("short_title") or cs.get("headline") or "--")
-                if cs_st == "buy":
-                    cs_bg, cs_bd, cs_pill_bg, cs_pill_fg = "#ECFDF5", "#A7F3D0", "#DCFCE7", "#166534"
-                elif cs_st == "near":
-                    cs_bg, cs_bd, cs_pill_bg, cs_pill_fg = "#FFFBEB", "#FDE68A", "#FEF3C7", "#92400E"
-                else:
-                    cs_bg, cs_bd, cs_pill_bg, cs_pill_fg = "#F8FAFC", "#CBD5E1", "#FEE2E2", "#991B1B"
-
                 cs_missing_list = cs.get("missing") or []
-                if cs_missing_list:
-                    miss_rows = []
-                    for i in range(0, len(cs_missing_list), 2):
-                        left_m = esc(str(cs_missing_list[i]))
-                        left_cell = (
-                            f'<td style="width:50%;padding:2px 3px 2px 0;vertical-align:top;">'
-                            f'<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:6px;padding:4px 7px;font-size:11px;color:#334155;line-height:1.35;">'
-                            f'<span style="color:#DC2626;font-weight:700;margin-right:4px;">×</span>{left_m}</div></td>'
-                        )
-                        if i + 1 < len(cs_missing_list):
-                            right_m = esc(str(cs_missing_list[i + 1]))
-                            right_cell = (
-                                f'<td style="width:50%;padding:2px 0 2px 3px;vertical-align:top;">'
-                                f'<div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:6px;padding:4px 7px;font-size:11px;color:#334155;line-height:1.35;">'
-                                f'<span style="color:#DC2626;font-weight:700;margin-right:4px;">×</span>{right_m}</div></td>'
-                            )
-                        else:
-                            right_cell = '<td style="width:50%;padding:2px 0 2px 3px;"></td>'
-                        miss_rows.append(f"<tr>{left_cell}{right_cell}</tr>")
-                    cs_diag_html = (
-                        f'<div style="font-size:10px;color:#64748B;margin-top:6px;margin-bottom:3px;">未达标（{len(cs_missing_list)}项）</div>'
-                        f'<table width="100%" cellpadding="0" cellspacing="0" border="0">{"".join(miss_rows)}</table>'
-                    )
-                else:
-                    cs_diag_html = '<div style="font-size:11px;color:#065F46;margin-top:5px;">6/6 项全过 · 客观符合 v3.3 开仓标准，勿在启动前错杀</div>'
                 csp = cs.get("plan") or {}
-                cs_plan_grid = ""
-                if csp.get("entry_zone"):
-                    ez_c = "#64748B" if cs_st == "skip" else "#059669"
-                    sl_c = "#64748B" if cs_st == "skip" else "#DC2626"
-                    tp_c = "#64748B" if cs_st == "skip" else "#2563EB"
-                    ref_note = (
-                        '<div style="font-size:10px;color:#94A3B8;margin-top:8px;padding-top:6px;border-top:1px dashed #CBD5E1;text-align:center;">仅作形态参考 · 未达标勿挂单</div>'
-                        if cs_st == "skip"
-                        else ""
-                    )
-                    cs_plan_grid = f"""{ref_note}<table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:{'4px' if cs_st == 'skip' else '8px'};">
-                      <tr>
-                        <td style="width:36%;text-align:center;border-right:1px solid #E2E8F0;padding:2px 4px;">
-                          <div style="font-size:10px;color:#64748B;">新波段低吸</div>
-                          <div style="font-size:12px;font-weight:800;color:{ez_c};margin-top:2px;white-space:nowrap;">{esc(str(csp['entry_zone']))}</div>
-                        </td>
-                        <td style="width:32%;text-align:center;border-right:1px solid #E2E8F0;padding:2px 4px;">
-                          <div style="font-size:10px;color:#64748B;">ATR止损</div>
-                          <div style="font-size:12px;font-weight:800;color:{sl_c};margin-top:2px;">{esc(fmt_num(csp.get('stop_loss_ref')))}</div>
-                        </td>
-                        <td style="width:32%;text-align:center;padding:2px 4px;">
-                          <div style="font-size:10px;color:#64748B;">{esc(fmt_num(csp.get('rr_ratio'), 1))}R目标</div>
-                          <div style="font-size:12px;font-weight:800;color:{tp_c};margin-top:2px;">{esc(fmt_num(csp.get('take_profit_1')))}</div>
-                        </td>
-                      </tr>
-                    </table>"""
-
+                miss_brief = "、".join(str(m) for m in cs_missing_list[:3]) if cs_missing_list else "6/6全过"
+                plan_brief = f" · 参考低吸 {csp['entry_zone']}" if csp.get("entry_zone") else ""
                 v33_box = f"""
-                <div style="border-top:1px solid #E2E8F0;margin-top:12px;padding-top:10px;">
+                <div style="border-top:1px solid #E2E8F0;margin-top:10px;padding-top:8px;">
                   <table width="100%" cellpadding="0" cellspacing="0" border="0">
                     {sc_trs}
                   </table>
                 </div>
-                <div style="background:{cs_bg};border:1px solid {cs_bd};border-radius:10px;padding:10px 12px;margin-top:8px;">
-                  <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                    <tr>
-                      <td style="font-size:12px;font-weight:800;color:#0F172A;">空仓视角 · 假设未买</td>
-                      <td style="text-align:right;"><span style="background:{cs_pill_bg};color:{cs_pill_fg};font-size:11px;font-weight:800;padding:2px 8px;border-radius:6px;">{esc(cs_t)}</span></td>
-                    </tr>
-                  </table>
-                  {cs_diag_html}
-                  {cs_plan_grid}
+                <div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:8px;padding:6px 9px;margin-top:6px;font-size:11px;color:#475569;line-height:1.45;">
+                  <strong>空仓视角</strong>：{esc(cs_t)}（{esc(miss_brief)}）{esc(plan_brief)}
                 </div>"""
             else:
                 v33_box = "".join(
                     f'<div style="font-size:11px;color:#B45309;margin-top:6px;line-height:1.5;">• {esc(str(a))}</div>'
                     for a in (chk.get("alerts") or [])[:2]
+                )
+
+            em = chk.get("eastmoney_signals") or {}
+            em_bar_html = ""
+            if em.get("summary_tag"):
+                em_is_bull = em.get("is_bull_line", True)
+                em_bg = "#FEF2F2" if em_is_bull else "#F0FDF4"
+                em_bd = "#FECACA" if em_is_bull else "#BBF7D0"
+                em_fg = "#991B1B" if em_is_bull else "#065F46"
+                em_sigs = em.get("main_signals", []) + em.get("sub_signals", [])
+                em_sig_txt = " · ".join(em_sigs) if em_sigs else em.get("hist_state", "")
+                em_bar_html = (
+                    f'<div style="background:{em_bg};border:1px solid {em_bd};border-radius:8px;padding:6px 9px;margin-top:8px;font-size:11px;color:{em_fg};">'
+                    f'<strong>东财主副图</strong>：{esc(str(em["trend_state"]))} · 生命线 {em["ema10"]:.2f} · 压力轨 {em["upper_band"]:.2f} ({em["dist_upper_pct"]:+.1f}%) · <strong>{esc(str(em_sig_txt))}</strong>'
+                    f'</div>'
                 )
 
             cards.append(
@@ -4879,7 +5139,7 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
                 f'<td><span style="font-size:15px;font-weight:800;color:#0F172A;">{esc(str(chk.get("name")))}</span> <span style="font-size:12px;color:#64748B;">{esc(str(chk.get("code")))}</span>{sh_badge}{cost_sub}</td>'
                 f'<td style="text-align:right;vertical-align:top;"><span style="background:{v_bg};color:{v_fg};font-size:11px;font-weight:800;padding:4px 9px;border-radius:6px;">{esc(badge_txt)}</span></td>'
                 f'</tr></table>'
-                f'{grid_html}{v33_box}</div>'
+                f'{grid_html}{em_bar_html}{v33_box}</div>'
             )
         hold_items_html = f"""
     <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:16px;margin-bottom:14px;">
@@ -4892,6 +5152,12 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
         cand_cards = []
         for c in cand_items:
             ord_badge = str(c.get("order_hint") or c.get("max_pos_hint") or "")
+            em_c = c.get("eastmoney_signals") or {}
+            em_c_pill = ""
+            if em_c.get("trend_state"):
+                em_c_sigs = em_c.get("main_signals", []) + em_c.get("sub_signals", [])
+                em_c_tail = "·".join(em_c_sigs) if em_c_sigs else em_c.get("hist_state", "")
+                em_c_pill = f' · 东财 {esc(str(em_c["trend_state"]))}({esc(str(em_c_tail))})'
             cand_cards.append(
                 f"""<div style="border:1px solid #E2E8F0;border-radius:12px;padding:12px 14px;margin-top:10px;">
                   <table width="100%" cellpadding="0" cellspacing="0" border="0">
@@ -4899,7 +5165,7 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
                       <td>
                         <span style="font-size:15px;font-weight:800;color:#0F172A;">{esc(str(c['name']))}</span>
                         <span style="font-size:12px;color:#64748B;margin-left:4px;">{esc(str(c['code']))}</span>
-                        <div style="font-size:11px;color:#64748B;margin-top:2px;">现价 {esc(fmt_num(c.get('close')))} · 成交 {esc(fmt_num(c.get('amount_yi'), 1, '亿'))}</div>
+                        <div style="font-size:11px;color:#64748B;margin-top:2px;">现价 {esc(fmt_num(c.get('close')))} · 成交 {esc(fmt_num(c.get('amount_yi'), 1, '亿'))}{em_c_pill}</div>
                       </td>
                       <td style="text-align:right;vertical-align:top;">
                         <span style="display:inline-block;background:#EFF6FF;border:1px solid #BFDBFE;color:#1E40AF;font-size:11px;font-weight:700;padding:4px 9px;border-radius:8px;">{esc(ord_badge)}</span>
@@ -4947,31 +5213,51 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
         init_k = float(paper.get("initial_capital") or 65000.0) / 10000.0
         p_ret = paper.get("total_return_pct")
         p_c = chg_color(p_ret)
+        p_meta = _summarize_paper_status(paper, reg_info, etf_ov)
         p_pos = paper.get("positions") or []
-        p_pos_html = (
-            "".join(
+
+        def _fmt_pos_card(p: dict[str, Any]) -> str:
+            px = float(p.get("last_price") or p.get("buy_price") or 0.0)
+            sl_dist = f" ({(float(p['stop_loss']) / px - 1.0) * 100.0:+.1f}%)" if px > 0 else ""
+            tp_dist = f" ({(float(p['tp1']) / px - 1.0) * 100.0:+.1f}%)" if px > 0 else ""
+            return (
                 f'<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:12px;color:#334155;">'
-                f'<strong>{esc(str(p["name"]))}</strong> <span style="color:#64748B;">{p["shares"]}股</span> ｜ '
-                f'<strong style="color:{chg_color(p.get("pnl_pct"))};">{esc(fmt_signed(p.get("pnl_pct"), 2, "%"))}</strong> ｜ '
-                f'损 {p["stop_loss"]:.2f} · 盈 {p["tp1"]:.2f}</div>'
-                for p in p_pos
+                f'<strong>{esc(str(p["name"]))}</strong> <span style="color:#64748B;">{p["shares"]}股 · 持{p["hold_days"]}/{p_meta["max_hold_days"]}日</span> ｜ '
+                f'<strong style="color:{chg_color(p.get("pnl_pct"))};">{esc(fmt_signed(p.get("pnl_pct"), 2, "%"))}</strong>'
+                f'<div style="font-size:11px;color:#64748B;margin-top:3px;">损 {p["stop_loss"]:.2f}{sl_dist} · 盈 {p["tp1"]:.2f}{tp_dist}</div></div>'
             )
-            if p_pos
-            else ""
-        )
+
+        p_pos_html = "".join(_fmt_pos_card(p) for p in p_pos) if p_pos else ""
+        ep = paper.get("etf_position")
+        if ep:
+            p_pos_html += (
+                f'<div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:12px;color:#065F46;">'
+                f'<strong>[T+0 ETF] {esc(str(ep["name"]))}</strong> <span style="color:#047857;">{ep["shares"]}股 · 持{ep.get("hold_days", 0)}日</span> ｜ '
+                f'<strong style="color:{chg_color(ep.get("pnl_pct"))};">{esc(fmt_signed(ep.get("pnl_pct"), 2, "%"))}</strong></div>'
+            )
         p_ev = paper.get("today_events") or []
-        p_ev_html = (
-            '<div style="background:#FEFCE8;border:1px solid #FEF08A;border-radius:8px;padding:8px 10px;margin-top:8px;">'
-            + "".join(
-                f'<div style="font-size:12px;color:#854D0E;line-height:1.5;">[{esc(str(e.get("action")))}] {esc(str(e.get("name")))} {e.get("shares")}股 @ {e.get("price"):.2f} · {esc(str(e.get("reason", "")))}</div>'
-                for e in p_ev
+        if p_ev:
+            p_ev_html = (
+                '<div style="background:#FEFCE8;border:1px solid #FEF08A;border-radius:8px;padding:8px 10px;margin-top:8px;">'
+                + "".join(
+                    f'<div style="font-size:12px;color:#854D0E;line-height:1.5;">[{esc(str(e.get("action")))}] {esc(str(e.get("name")))} {e.get("shares")}股 @ {e.get("price"):.2f} · {esc(str(e.get("reason", "")))}</div>'
+                    for e in p_ev
+                )
+                + "</div>"
             )
+        elif p_meta["quiet_reason"]:
+            p_ev_html = f'<div style="background:#F8FAFC;border:1px dashed #CBD5E1;border-radius:8px;padding:7px 10px;margin-top:8px;font-size:11px;color:#64748B;line-height:1.5;">{esc(p_meta["quiet_reason"])}</div>'
+        else:
+            p_ev_html = ""
+        p_pend = paper.get("pending_orders") or []
+        p_pend_html = (
+            '<div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:7px 10px;margin-top:8px;font-size:11px;color:#1E40AF;line-height:1.5;">'
+            + "<strong>明日模拟挂单</strong>："
+            + " · ".join(f'{esc(str(o["name"]))}≤{float(o["entry_high"]):.2f}' for o in p_pend[:5])
             + "</div>"
-            if p_ev
+            if p_pend
             else ""
         )
-        pend_cnt = len(paper.get("pending_orders") or [])
-        pend_cap_note = f"（最多成交{max_pos_cap}仓）" if pend_cnt > max_pos_cap else ""
         paper_section = f"""
     <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:16px;margin-bottom:14px;">
       <div style="font-size:15px;font-weight:800;color:#0F172A;margin-bottom:10px;">{init_k:.1f} 万本地模拟账户看板</div>
@@ -4997,9 +5283,10 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
           </td>
         </tr>
       </table>
-      <div style="font-size:11px;color:#64748B;text-align:center;margin-top:8px;">现金 {paper['cash']/10000.0:.2f}万 · 仓位 {paper['position_ratio_pct']:.0f}% · 明日挂单 {pend_cnt} 只{pend_cap_note}</div>
+      <div style="font-size:11px;color:#64748B;text-align:center;margin-top:8px;">现金 {paper['cash']/10000.0:.2f}万 · 仓位 {paper['position_ratio_pct']:.0f}% · {esc(p_meta['slot_summary'])}</div>
       {p_pos_html}
       {p_ev_html}
+      {p_pend_html}
     </div>"""
 
     td_disp = fmt_trade_date(td)
@@ -5030,14 +5317,14 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
         else:
             etf_body = (
                 '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;margin-top:8px;font-size:12px;color:#64748B;">'
-                '五宝全部未达标（破 MA20/MA60 或动量≤0），明日闲置资金全部退守货币ETF/现金'
+                '轮动池全部未达标（破 MA20/MA60 或动量≤0），明日闲置资金全部退守货币ETF/现金'
                 '</div>'
             )
         etf_section = f"""
     <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:16px;margin-bottom:14px;">
       <table width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr>
-          <td style="font-size:15px;font-weight:800;color:#0F172A;">闲置现金 T+0 ETF 轮动（{etf_ov.get('qualified_count', 0)}/5 达标）</td>
+          <td style="font-size:15px;font-weight:800;color:#0F172A;">闲置现金 T+0 ETF 轮动（{etf_ov.get('qualified_count', 0)}/{len(etf_ov.get('items') or [])} 达标）</td>
           <td style="text-align:right;font-size:11px;color:#64748B;white-space:nowrap;">闲置{int(etf_ov.get('idle_alloc_pct', 0.5)*100)}% · T+0免印花税</td>
         </tr>
       </table>
@@ -5045,13 +5332,133 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
       <div style="font-size:11px;color:#64748B;margin-top:8px;">💡 {esc(str(etf_ov.get('cash_park_hint', '')))}；个股触发低吸时盘中秒卖 ETF 腾现金。</div>
     </div>"""
 
+    wl_section = ""
+    if wl_mon.get("enabled"):
+        wl_buys = wl_mon.get("buy_signals") or []
+        wl_s2 = wl_mon.get("stage2_watch") or []
+        wl_rows = []
+        for w in wl_buys[:6]:
+            grp_pill = (
+                f'<span style="display:inline-block;background:#F1F5F9;color:#475569;font-size:10px;padding:1px 6px;border-radius:4px;margin-left:5px;">{esc(w["groups"][0])}</span>'
+                if w.get("groups") else ""
+            )
+            res_pill = (
+                '<span style="display:inline-block;background:#FEF3C7;border:1px solid #FDE68A;color:#B45309;font-size:10px;font-weight:800;padding:1px 6px;border-radius:4px;margin-left:5px;">⭐双向共振</span>'
+                if w.get("is_resonance") else ""
+            )
+            ord_badge_w = str(w.get("order_hint") or "")
+            ord_html_w = (
+                f'<span style="display:inline-block;background:#EFF6FF;border:1px solid #BFDBFE;color:#1E40AF;font-size:11px;font-weight:700;padding:3px 8px;border-radius:7px;">{esc(ord_badge_w)}</span>'
+                if ord_badge_w else f'<span style="font-size:12px;font-weight:700;color:#065F46;">收 {w["close"]:.2f} ({w["pct_chg"]:+.2f}%)</span>'
+            )
+            ez_txt = str(w.get("entry_zone") or f"{w['close']:.2f}").replace(" ~ ", "~")
+            wl_rows.append(
+                f'<div style="border:1px solid #A7F3D0;background:#FFFFFF;border-radius:12px;padding:11px 12px;margin-top:9px;">'
+                f'<table width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
+                f'<td><span style="font-size:14px;font-weight:800;color:#0F172A;">🎯 {esc(w["name"])}</span> '
+                f'<span style="font-size:11px;color:#64748B;">{esc(w["code"])}</span>{grp_pill}{res_pill}'
+                f'<div style="font-size:11px;color:#64748B;margin-top:2px;">收 {w["close"]:.2f} ({w["pct_chg"]:+.2f}%) · 额 {w["amount_yi"]:.1f}亿 · RSI6 {w["rsi6"]}</div></td>'
+                f'<td style="text-align:right;vertical-align:top;">{ord_html_w}</td>'
+                f'</tr></table>'
+                f'<table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:8px;"><tr>'
+                f'<td style="width:34%;padding:2px;"><div style="background:#ECFDF5;border:1px solid #A7F3D0;border-radius:8px;padding:6px 4px;text-align:center;">'
+                f'<div style="font-size:10px;color:#065F46;">低吸区间</div>'
+                f'<div style="font-size:12px;font-weight:800;color:#065F46;margin-top:2px;white-space:nowrap;">{esc(ez_txt)}</div>'
+                f'</div></td>'
+                f'<td style="width:33%;padding:2px;"><div style="background:#FEF2F2;border:1px solid #FECACA;border-radius:8px;padding:6px 4px;text-align:center;">'
+                f'<div style="font-size:10px;color:#991B1B;">ATR止损 (-{w["sl_pct"]}%)</div>'
+                f'<div style="font-size:13px;font-weight:800;color:#DC2626;margin-top:2px;">{w["stop_loss_ref"]:.2f}</div>'
+                f'<div style="font-size:9px;color:#64748B;margin-top:1px;">1R保本 {w["breakeven_trigger"]:.2f}</div>'
+                f'</div></td>'
+                f'<td style="width:33%;padding:2px;"><div style="background:#EFF6FF;border:1px solid #BFDBFE;border-radius:8px;padding:6px 4px;text-align:center;">'
+                f'<div style="font-size:10px;color:#1E40AF;">第一止盈</div>'
+                f'<div style="font-size:13px;font-weight:800;color:#2563EB;margin-top:2px;">{w["take_profit_1"]:.2f}</div>'
+                f'<div style="font-size:9px;color:#64748B;margin-top:1px;">{w.get("rr_ratio", 2.0):.1f}:1</div>'
+                f'</div></td>'
+                f'</tr></table></div>'
+            )
+        if not wl_buys:
+            wl_rows.append(
+                '<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;margin-top:8px;font-size:12px;color:#64748B;">'
+                '今日自选池 0 只触发严格回踩买点</div>'
+            )
+        if wl_s2:
+            s2_pills = []
+            for w in wl_s2[:5]:
+                miss_short = (w.get("missing") or [""])[0]
+                mom_s = f" · 20日{w['mom20_pct']:+.1f}%" if w.get("mom20_pct") is not None else ""
+                grp_s = (
+                    f'<span style="display:inline-block;background:#F1F5F9;color:#475569;font-size:10px;padding:0px 5px;border-radius:4px;margin-left:4px;">{esc(w["groups"][0])}</span>'
+                    if w.get("groups") else ""
+                )
+                s2_pills.append(
+                    f'<div style="font-size:12px;color:#334155;padding:5px 0;border-bottom:1px dashed #E2E8F0;">'
+                    f'<strong>{esc(w["name"])}</strong> <span style="color:#64748B;">{esc(w["code"])}</span>{grp_s} · '
+                    f'{w["close"]:.2f} ({w["pct_chg"]:+.1f}%){mom_s} · RSI6 {w["rsi6"]} · '
+                    f'<span style="color:#B45309;">待{esc(miss_short)}</span></div>'
+                )
+            wl_rows.append(
+                f'<div style="margin-top:10px;padding-top:8px;border-top:1px solid #E2E8F0;">'
+                f'<div style="font-size:12px;font-weight:700;color:#475569;margin-bottom:4px;">Stage-2 最强蓄势 Top 5（共 {wl_mon.get("stage2_total_count", len(wl_s2))} 只）</div>'
+                f'{"".join(s2_pills)}</div>'
+            )
+        wl_section = f"""
+    <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:16px;margin-bottom:14px;">
+      <table width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="font-size:15px;font-weight:800;color:#0F172A;">我的自选股 v{esc(str(wl_mon.get('version', '4.0.1')))} 监控</td>
+          <td style="text-align:right;font-size:11px;color:#64748B;white-space:nowrap;">买点 {len(wl_buys)} · 蓄势 {wl_mon.get('stage2_total_count', len(wl_s2))}</td>
+        </tr>
+      </table>
+      {"".join(wl_rows)}
+    </div>"""
+
+    em_total_hits = int(cands.get("eastmoney_total_hits") or len(em_picks))
+    em_mkt_cnt = int(cands.get("eastmoney_market_scanned") or 0)
+    if em_picks:
+        ep_rows = []
+        for ep in em_picks[:10]:
+            sub_s = "·".join(ep.get("sub_signals") or [])
+            badge_ep = f"{ep['screener_type']}" + (f" · {sub_s}" if sub_s else "")
+            pass_tag = "" if ep.get("passed_indicator_filter", True) else f' <span style="color:#B45309;font-size:10px;">({esc(str(ep.get("filter_reason", "观察")))})</span>'
+            ep_rows.append(
+                f'<div style="font-size:12px;color:#334155;padding:7px 0;border-bottom:1px dashed #E2E8F0;">'
+                f'<div><strong>{esc(str(ep["name"]))}</strong> <span style="color:#64748B;">{esc(str(ep["code"]))}</span> '
+                f'<span style="display:inline-block;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;margin-left:4px;">{esc(badge_ep)}</span>{pass_tag}</div>'
+                f'<div style="font-size:11px;color:#64748B;margin-top:2px;">收 {ep["close"]:.2f} ({ep["pct_chg"]:+.2f}%) · 额 {ep.get("amount_yi", 0):.1f}亿 · 生命线 {ep["ema10"]:.2f} / 压力轨 {ep["upper_band"]:.2f} ({ep["dist_upper_pct"]:+.1f}%)</div>'
+                f'</div>'
+            )
+        em_body_html = f'<div style="margin-top:6px;">{"".join(ep_rows)}</div>'
+    else:
+        em_body_html = (
+            f'<div style="background:#F8FAFC;border:1px solid #E2E8F0;border-radius:10px;padding:10px 12px;margin-top:8px;font-size:12px;color:#64748B;">'
+            f'今日扫描全市场Top{em_mkt_cnt}+自选池({wl_mon.get("active_scanned_count", 0)}只) · 0 只触发精选启动'
+            f'</div>'
+        )
+    em_picks_section = f"""
+    <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:16px;margin-bottom:14px;">
+      <table width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="font-size:15px;font-weight:800;color:#0F172A;">东方财富同款·精选启动池（{em_total_hits} 只）</td>
+          <td style="text-align:right;font-size:11px;color:#64748B;white-space:nowrap;">Top{em_mkt_cnt}+自选 · 展示前10</td>
+        </tr>
+      </table>
+      {em_body_html}
+    </div>"""
+
+    one_line_action = (
+        "大盘破MA10 · 实盘仅盯持仓止盈止损；模拟盘按东财4公式信号照常演练"
+        if ma10_ok is False
+        else f"大盘站稳MA10 · 严控总仓{pos_short}，按东财精选+低吸区间分批挂单"
+    )
+
     html_text = f"""<!DOCTYPE html>
 <html lang="zh-CN">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><meta name="color-scheme" content="light dark"></head>
 <body style="margin:0;padding:0;background-color:#F1F5F9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'PingFang SC','Microsoft YaHei',sans-serif;color:#0F172A;">
   <div style="max-width:600px;margin:0 auto;padding:14px 12px;">
     <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-top:4px solid {top_bar};border-radius:14px;padding:16px;margin-bottom:14px;">
-      <div style="font-size:10px;font-weight:700;letter-spacing:0.8px;color:#94A3B8;margin-bottom:4px;">MUSE·回澜 V4.0</div>
+      <div style="font-size:10px;font-weight:700;letter-spacing:0.8px;color:#94A3B8;margin-bottom:4px;">MUSE·回澜 V4.0 · 30秒行动流</div>
       <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:12px;">
         <tr>
           <td style="font-size:17px;font-weight:800;color:#0F172A;vertical-align:middle;">明日交易计划 · {esc(td_disp)}</td>
@@ -5083,9 +5490,13 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
           </td>
         </tr>
       </table>
+      <div style="background:#F8FAFC;border-left:3px solid {top_bar};border-radius:6px;padding:8px 10px;margin-top:10px;font-size:12px;color:#1E293B;font-weight:600;">
+        明日结论：{esc(one_line_action)}
+      </div>
     </div>
     {trans_html}
     {hold_items_html}
+    {em_picks_section}
     <div style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:14px;padding:16px;margin-bottom:14px;">
       <table width="100%" cellpadding="0" cellspacing="0" border="0">
         <tr>
@@ -5095,8 +5506,8 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
       </table>
       {cand_section}
     </div>
-    {etf_section}
     {paper_section}
+    {etf_section}
     <div style="text-align:center;font-size:11px;color:#94A3B8;padding:2px 0 12px;">
       Muse·回澜 v4.0 · {esc(gen_disp)} · 全量四维数据见同日 [A股复盘]
     </div>
@@ -5108,7 +5519,7 @@ def render_action_plan_email(payload: dict[str, Any]) -> tuple[str, str, str]:
 
 def push_action_plan_email(email_cfg: dict[str, Any], payload: dict[str, Any]) -> bool:
     """发送盘后精简行动决策邮件 `[🎯交易计划]`（轻量化无大附件，专供手机 30 秒决策）。"""
-    if not email_cfg or not email_cfg.get("enabled"):
+    if not email_cfg or email_cfg.get("enabled") is not True:
         return False
 
     smtp_host = str(email_cfg.get("smtp_host") or "smtp.gmail.com").strip()
@@ -5141,14 +5552,18 @@ def push_action_plan_email(email_cfg: dict[str, Any], payload: dict[str, Any]) -
                 server.login(sender, password)
                 server.send_message(msg)
     except Exception as exc:
-        print(f"[Email] 交易计划推送失败: {exc}", file=sys.stderr)
+        print(f"[Email] 交易计划推送失败: {type(exc).__name__}", file=sys.stderr)
         return False
-    print(f"[Email] 交易计划推送成功 -> {recipient} | 主题: {msg['Subject']}")
+    print("[Email] 交易计划推送成功")
     return True
 
 
 def send_latest_report_email(config: dict[str, Any]) -> int:
     """直接将 output 目录下最新一份已生成的报告发送到邮箱（盘后终版自动同步发 [🎯交易计划] + [A股复盘] 两封）。"""
+    email_cfg = dict(config.get("email") or {})
+    if email_cfg.get("enabled") is not True:
+        print("[Email] 邮件推送未启用。", file=sys.stderr)
+        return 1
     output_dir = BASE_DIR / (config.get("output_dir") or "output")
     md_files = sorted(output_dir.glob("muse_report_*.md"))
     if not md_files:
@@ -5158,8 +5573,6 @@ def send_latest_report_email(config: dict[str, Any]) -> int:
     latest_md = md_files[-1]
     trade_date = latest_md.stem.replace("muse_report_", "")
     latest_json = latest_md.with_suffix(".json")
-    email_cfg = dict(config.get("email") or {})
-    email_cfg["enabled"] = True
 
     md_text = latest_md.read_text(encoding="utf-8")
     html_text = None
@@ -5174,7 +5587,7 @@ def send_latest_report_email(config: dict[str, Any]) -> int:
             slot_label = str(payload_obj.get("slot_label") or slot_label)
             subject_tag = str(((payload_obj.get("strategy") or {}).get("regime_transition") or {}).get("subject_tag") or "")
         except Exception as exc:
-            print(f"[Email] HTML 渲染回退为纯文本: {exc}", file=sys.stderr)
+            print(f"[Email] HTML 渲染回退为纯文本: {type(exc).__name__}", file=sys.stderr)
 
     ok_full = push_email(
         email_cfg,
@@ -5216,6 +5629,8 @@ def main() -> int:
     config = json.loads(cfg_path.read_text(encoding="utf-8"))
 
     if args.send_latest:
+        if args.no_email:
+            parser.error("--send-latest 与 --no-email 不能同时使用")
         return send_latest_report_email(config)
 
     if args.only_trading_day and not is_trading_day(dt.date.today()):
@@ -5293,6 +5708,36 @@ def main() -> int:
 
     paper_path = output_dir / "paper_account.json"
     etf_overlay = compute_etf_overlay_plan(trade_date, params=strategy_params)
+    mainline_codes = {
+        str(c.get("code") or "").zfill(6)
+        for c in (candidates_data.get("items") or [])
+        if c.get("code")
+    }
+    watchlist_monitor = scan_eastmoney_watchlist_v4(
+        config=config,
+        trade_date=trade_date,
+        params=strategy_params,
+        strategy=strategy_summary,
+        holdings_cfg=holdings_cfg,
+        fetch_quotes_fn=fetch_tencent_quotes,
+        fetch_kline_fn=fetch_tencent_qfq_kline,
+        to_tx_symbol_fn=to_tx_symbol,
+        seasonal_profile=candidates_data.get("seasonal"),
+        trade_plan_fn=compute_dynamic_trade_plan,
+        mainline_candidate_codes=mainline_codes,
+    )
+    em_scan = scan_market_active_eastmoney_picks(
+        trade_date=trade_date,
+        strategy=strategy_summary,
+        params=strategy_params,
+        extra_picks=(candidates_data.get("eastmoney_picks") or []) + (watchlist_monitor.get("eastmoney_picks") or []),
+        max_pool=300,
+        max_picks=12,
+    )
+    candidates_data["eastmoney_picks"] = em_scan["picks"]
+    candidates_data["eastmoney_total_hits"] = em_scan["total_hits"]
+    candidates_data["eastmoney_market_scanned"] = em_scan["scanned_market_count"]
+    candidates_data["eastmoney_trade_orders"] = em_scan["trade_orders"]
     if is_intraday:
         paper_snapshot = paper_preview_intraday(trade_date, params=strategy_params, paper_path=paper_path)
     else:
@@ -5325,6 +5770,7 @@ def main() -> int:
         "lhb": lhb,
         "holdings": holdings_analysis,
         "etf_overlay": etf_overlay,
+        "watchlist_monitor": watchlist_monitor,
         "candidates": candidates_data,
         "paper_account": paper_snapshot,
     }
@@ -5342,7 +5788,7 @@ def main() -> int:
     if not args.no_webhook and config.get("webhook_url"):
         push_webhook(config["webhook_url"], payload, md_text)
 
-    if not args.no_email and config.get("email", {}).get("enabled"):
+    if not args.no_email and config.get("email", {}).get("enabled") is True:
         html_text = render_html_report(payload, compact_archive=(not is_intraday))
         push_email(
             config["email"],

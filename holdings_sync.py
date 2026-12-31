@@ -95,7 +95,7 @@ def resolve_imap_settings(config: dict[str, Any]) -> dict[str, Any]:
     email_cfg = config.get("email") or {}
     sync_cfg = config.get("holdings_sync") or {}
 
-    enabled = bool(sync_cfg.get("enabled", True))
+    enabled = sync_cfg.get("enabled") is True
     smtp_host = str(email_cfg.get("smtp_host") or "smtp.gmail.com").strip()
     imap_host = str(
         sync_cfg.get("imap_host")
@@ -575,14 +575,14 @@ def sync_holdings_before_report(
     try:
         raw_email = fetcher(imap_cfg)
     except Exception as exc:
-        print(f"[持仓同步] 邮箱读取异常（不中断出包）: {exc}", file=sys.stderr)
+        print(f"[持仓同步] 邮箱读取异常（不中断出包）: {type(exc).__name__}", file=sys.stderr)
         note = f"未收到持仓同步，沿用{fallback_label}"
         return fallback_holdings, {
             "status": "fetch_error",
             "summary_note": note,
             "count": len(fallback_holdings),
             "updated_at": prev_state.get("last_applied_updated_at") if has_prev_synced else None,
-            "error": str(exc),
+            "error": type(exc).__name__,
         }
 
     if not raw_email:
@@ -599,13 +599,13 @@ def sync_holdings_before_report(
     try:
         parsed = parse_sync_email(raw_email)
     except Exception as exc:
-        print(f"[持仓同步] 解析/校验失败，整封弃用: {exc}", file=sys.stderr)
+        print(f"[持仓同步] 解析/校验失败，整封弃用: {type(exc).__name__}", file=sys.stderr)
         return fallback_holdings, {
             "status": "parse_error",
             "summary_note": "持仓同步解析失败，沿用上次名单",
             "count": len(fallback_holdings),
             "updated_at": prev_state.get("last_applied_updated_at") if has_prev_synced else None,
-            "error": str(exc),
+            "error": type(exc).__name__,
         }
 
     incoming_updated_at: str = parsed["updatedAt"]
@@ -634,7 +634,7 @@ def sync_holdings_before_report(
     try:
         save_sync_state(state_path, incoming_updated_at, incoming_holdings)
     except Exception as exc:
-        print(f"[持仓同步] 写入状态文件失败（仍应用本次名单）: {exc}", file=sys.stderr)
+        print(f"[持仓同步] 写入状态文件失败（仍应用本次名单）: {type(exc).__name__}", file=sys.stderr)
 
     effective_holdings = build_effective_holdings(incoming_holdings, local_holdings)
     hhmm = format_hhmm(incoming_updated_at)

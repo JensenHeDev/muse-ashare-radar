@@ -345,7 +345,7 @@ class TestStrategyEngine(unittest.TestCase):
 
     def test_v33_dynamic_trade_plan_and_lot_sizing(self):
         params = evo.load_strategy_params(ROOT_DIR)
-        self.assertEqual(params["version"], "4.0.0")
+        self.assertEqual(params["version"], "4.0.1")
         osc_regime = radar.classify_market_regime({
             "sh_close": 3150.0, "sh_ma10": 3140.0, "sh_ma20": 3160.0,
             "sh_ma60": 3120.0, "sh_ma60_slope_pct": 0.4, "breadth_ma60_pct": 40.0,
@@ -552,8 +552,8 @@ class TestStrategyEngine(unittest.TestCase):
             "paper_account": {"initial_capital": 65000.0, "equity": 65000.0, "cash": 65000.0, "market_value": 0.0, "position_ratio_pct": 0.0, "total_return_pct": 0.0, "max_dd_pct": 0.0},
         })
         self.assertIn("安全垫1.2%", plan_html)
-        self.assertIn("未达标（5项）", plan_html)
-        self.assertIn("仅作形态参考 · 未达标勿挂单", plan_html)
+        self.assertIn("空仓视角", plan_html)
+        self.assertIn("参考低吸", plan_html)
         self.assertIn("持≤8日 · 破MA5走", plan_html)
         self.assertEqual(radar.fmt_dd(0.0), "0.00%")
         self.assertEqual(radar.fmt_dd(3.45), "-3.45%")
@@ -615,7 +615,16 @@ class TestStrategyEngine(unittest.TestCase):
                 "sh_ma60": 3120.0, "sh_ma60_slope_pct": 0.4, "breadth_ma60_pct": 40.0,
             }, params),
         }
-        with patch.object(radar, "fetch_sina_active_pool", return_value=sina_rows) as mock_sina, \
+        # Test the fallback with a known industry map, never the developer's live cache.
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cache = Path(tmp.name) / "output" / "cache"
+        cache.mkdir(parents=True)
+        (cache / "stock_industry_cache.json").write_text(
+            json.dumps({"600410": "电子信息", "601288": "银行"}), encoding="utf-8"
+        )
+        with patch.object(radar, "BASE_DIR", Path(tmp.name)), \
+             patch.object(radar, "fetch_sina_active_pool", return_value=sina_rows) as mock_sina, \
              patch.object(radar, "fetch_tencent_qfq_kline", return_value=df_mock), \
              patch.object(radar, "fetch_cninfo_announcements", return_value=[]):
             res = radar.screen_mainline_candidates(

@@ -304,17 +304,23 @@ def build_pending_orders_from_candidates(
     candidates: dict[str, Any] | None,
     strategy: dict[str, Any] | None,
     trade_date: str,
+    params: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """将今日盘后终版候选池打包为明日待撮合挂单（含当日体制与风控快照，零未来函数）。"""
+    """将今日盘后终版候选池打包为明日待撮合挂单（支持东财条件选股+指标打分优先）。"""
     if not candidates:
         return []
-    items = candidates.get("items") or []
+    pe_cfg = (params or {}).get("paper_eastmoney") or {}
+    use_em = pe_cfg.get("enabled") is True
+    em_orders = candidates.get("eastmoney_trade_orders") or []
+    items = em_orders if (use_em and em_orders) else (candidates.get("items") or [])
     if not items:
         return []
     td = _norm_date(trade_date)
     strat = strategy or {}
     reg = strat.get("market_regime_info") or {}
     seas = candidates.get("seasonal") or {}
+    # Never inherit a more permissive policy from an imported report.
+    bypass_gate = bool(use_em and em_orders and pe_cfg.get("respect_regime_gate") is False)
 
     orders: list[dict[str, Any]] = []
     for c in items:
@@ -345,6 +351,8 @@ def build_pending_orders_from_candidates(
             "is_caution_month": bool(seas.get("is_caution_month", False)),
             "index_ma10_ok": strat.get("index_ma10_ok", True),
             "env_grade": str(strat.get("env_grade") or candidates.get("env_grade") or "结构震荡"),
+            "bypass_regime_gate": bypass_gate and c.get("bypass_regime_gate", True) is True,
+            "signal_source": str(c.get("signal_source") or ("eastmoney" if (use_em and em_orders) else "v4.0")),
         })
     return orders
 
@@ -675,9 +683,22 @@ def _execute_pending_buys(
     if not executable:
         return []
 
-    first = executable[0]
-    if first.get("env_grade") == "防守观望" or first.get("index_ma10_ok") is False:
+    # Recheck current policy for previously queued orders, including mixed sources.
+    pe_cfg = params.get("paper_eastmoney") or {}
+    allow_override = pe_cfg.get("enabled") is True and pe_cfg.get("respect_regime_gate") is False
+
+    def permitted(order: dict[str, Any]) -> bool:
+        if order.get("signal_source") == "eastmoney":
+            if pe_cfg.get("enabled") is not True:
+                return False
+            if allow_override and order.get("bypass_regime_gate") is True:
+                return True
+        return order.get("env_grade") != "防守观望" and order.get("index_ma10_ok") is not False
+
+    executable = [order for order in executable if permitted(order)]
+    if not executable:
         return []
+    first = executable[0]
 
     eff_max_pos = max(1, int(first.get("max_positions", 3)))
     if len(account["positions"]) >= eff_max_pos:
@@ -1011,7 +1032,7 @@ def settle_post_close(
     cfg = params or load_strategy_params(BASE_DIR)
     init_cap = float(cfg.get("reference_capital_yuan", 65000.0))
     account = load_paper_account(paper_path, initial_capital=init_cap)
-    new_orders = build_pending_orders_from_candidates(candidates, strategy, td)
+    new_orders = build_pending_orders_from_candidates(candidates, strategy, td, params=cfg)
     new_etf_order = build_pending_etf_order(etf_overlay, td)
 
     if account.get("last_settled_date") == td:
@@ -1096,7 +1117,8 @@ def seed_from_report_json(
         if (force_reset or not paper_path.exists())
         else load_paper_account(paper_path, initial_capital=initial_capital)
     )
-    orders = build_pending_orders_from_candidates(rep.get("candidates"), rep.get("strategy"), td)
+    cfg = load_strategy_params(BASE_DIR)
+    orders = build_pending_orders_from_candidates(rep.get("candidates"), rep.get("strategy"), td, params=cfg)
     account["last_settled_date"] = td
     account["pending_orders"] = orders
     save_paper_account(account, paper_path)
@@ -1223,7 +1245,7 @@ def send_tail_alert_email(
     except Exception:
         return False
     email_cfg = cfg.get("email") or {}
-    if not email_cfg.get("enabled"):
+    if email_cfg.get("enabled") is not True:
         return False
 
     smtp_host = str(email_cfg.get("smtp_host") or "smtp.gmail.com").strip()
@@ -1302,10 +1324,10 @@ def send_tail_alert_email(
                 srv.starttls(context=ctx)
                 srv.login(sender, password)
                 srv.send_message(msg)
-        _append_tail_log(f"EMAIL SENT -> {recipient} | {subject}")
+        _append_tail_log("EMAIL SENT")
         return True
     except Exception as exc:
-        _append_tail_log(f"EMAIL FAILED: {exc}")
+        _append_tail_log(f"EMAIL FAILED: {type(exc).__name__}")
         return False
 
 

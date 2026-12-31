@@ -1,6 +1,45 @@
 # 敏感配置与个人实盘状态（严禁提交邮箱密码与真实持仓）
 config.json
-holdings_sync_state.json
+config.json.*
+config.*.json
+!config.example.json
+*.local.json
+holdings_sync_state*.json
+holdings*.json
+paper_account*.json
+strategy_ledger*.json
+muse_report_*
+intraday_signals_*
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.bak
+*.pem
+*.key
+*.pfx
+*.p12
+*.secrets.*
+credentials*.json
+cookies*.txt
+cookies*.json
+*.har
+
+# Local tools, prompts, handovers and private research notes
+/.agents/
+/.codex/
+/docs/muse-prompts/
+/docs/Muse回澜*.md
+HANDOFF*.md
+relay.config.json
+.codex-relay*/
+.playwright-mcp/
+test-results/
+playwright-report/
+.coverage
+htmlcov/
 .env
 .env.*
 

@@ -1,0 +1,3 @@
+-r requirements.txt
+# HTTP and WebSocket tests via FastAPI's TestClient
+httpx>=0.27,<1

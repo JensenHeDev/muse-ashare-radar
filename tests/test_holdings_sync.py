@@ -47,18 +47,19 @@ def make_sync_email(
 
 def base_config() -> dict:
     return {
+        "holdings_sync": {"enabled": True},
         "email": {
             "enabled": True,
             "smtp_host": "smtp.gmail.com",
             "smtp_port": 465,
-            "sender_email": "test@gmail.com",
-            "app_password": "xxxx yyyy zzzz wwww",
+            "sender_email": "demo@example.invalid",
+            "app_password": "",
         },
         "holdings": [
             {
-                "code": "300503",
-                "name": "昊志机电",
-                "cost": 74.32,
+                "code": "300999",
+                "name": "示例机电",
+                "cost": 72.00,
                 "position_pct": 100,
                 "stop_loss": 58.0,
                 "concepts": ["人形机器人", "减速器", "工业母机"],
@@ -75,7 +76,7 @@ class HoldingsSyncTests(unittest.TestCase):
                 "source": "muse-kanpan",
                 "updatedAt": "2026-11-30T23:59:00+08:00",
                 "holdings": [
-                    {"code": "300503", "name": "昊志机电"},
+                    {"code": "300999", "name": "示例机电"},
                     {"code": "002031", "name": "巨轮智能"},
                 ],
             },
@@ -97,7 +98,7 @@ class HoldingsSyncTests(unittest.TestCase):
         raw = make_sync_email(body_text=body_text, attachment_payload=att_json)
         parsed = hs.parse_sync_email(raw)
         self.assertEqual(parsed["parsed_from"], "attachment")
-        self.assertEqual([h["code"] for h in parsed["holdings"]], ["300503", "002031"])
+        self.assertEqual([h["code"] for h in parsed["holdings"]], ["300999", "002031"])
 
     def test_body_fallback_when_no_attachment(self) -> None:
         body_text = (
@@ -134,7 +135,7 @@ class HoldingsSyncTests(unittest.TestCase):
                 "version": 1,
                 "source": "muse-kanpan",
                 "updatedAt": "2026-11-30T23:59:00+08:00",
-                "holdings": [{"code": 300503, "name": "非字符串代码"}],
+                "holdings": [{"code": 300999, "name": "非字符串代码"}],
             },
         ]
         for bad in bad_payloads:
@@ -149,7 +150,7 @@ class HoldingsSyncTests(unittest.TestCase):
 
             # 1) 首封未达 -> 沿用本地名单
             holdings, info = hs.sync_holdings_before_report(cfg, tmp, email_fetcher=lambda _: None)
-            self.assertEqual([h["code"] for h in holdings], ["300503"])
+            self.assertEqual([h["code"] for h in holdings], ["300999"])
             self.assertEqual(info["summary_note"], "未收到持仓同步，沿用本地名单")
 
             # 2) 新增测试持仓 -> 全量覆盖（昊志保留本地 concepts，巨轮新增）
@@ -160,7 +161,7 @@ class HoldingsSyncTests(unittest.TestCase):
                         "source": "muse-kanpan",
                         "updatedAt": "2026-11-30T23:59:00+08:00",
                         "holdings": [
-                            {"code": "300503", "name": "昊志机电"},
+                            {"code": "300999", "name": "示例机电"},
                             {"code": "002031", "name": "巨轮智能"},
                         ],
                     },
@@ -170,7 +171,7 @@ class HoldingsSyncTests(unittest.TestCase):
             holdings, info = hs.sync_holdings_before_report(cfg, tmp, email_fetcher=lambda _: mail1)
             self.assertEqual(info["status"], "synced")
             self.assertEqual(info["summary_note"], "持仓名单已同步（23:59）：共 2 只")
-            self.assertEqual([h["code"] for h in holdings], ["300503", "002031"])
+            self.assertEqual([h["code"] for h in holdings], ["300999", "002031"])
             self.assertEqual(holdings[0]["concepts"], ["人形机器人", "减速器", "工业母机"])
             self.assertEqual(holdings[1]["concepts"], [])
 
@@ -178,14 +179,14 @@ class HoldingsSyncTests(unittest.TestCase):
             holdings, info = hs.sync_holdings_before_report(cfg, tmp, email_fetcher=lambda _: mail1)
             self.assertEqual(info["status"], "idempotent_skip")
             self.assertEqual(info["summary_note"], "持仓名单已同步（23:59）：共 2 只")
-            self.assertEqual([h["code"] for h in holdings], ["300503", "002031"])
+            self.assertEqual([h["code"] for h in holdings], ["300999", "002031"])
 
             # 4) 解析失败 -> 整封弃用，沿用上次名单（仍是 2 只）
             bad_mail = make_sync_email(attachment_payload=b'{"version": 99, "source": "bad"}')
             holdings, info = hs.sync_holdings_before_report(cfg, tmp, email_fetcher=lambda _: bad_mail)
             self.assertEqual(info["status"], "parse_error")
             self.assertEqual(info["summary_note"], "持仓同步解析失败，沿用上次名单")
-            self.assertEqual([h["code"] for h in holdings], ["300503", "002031"])
+            self.assertEqual([h["code"] for h in holdings], ["300999", "002031"])
 
             # 5) 删除测试持仓（并删除原本地股，仅留 002031）-> 全量覆盖，不保留旧股
             mail2 = make_sync_email(

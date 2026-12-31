@@ -3,25 +3,22 @@
   "output_dir": "output",
   "webhook_url": "",
   "email": {
-    "enabled": true,
+    "enabled": false,
     "smtp_host": "smtp.gmail.com",
     "smtp_port": 465,
-    "sender_email": "your_email@gmail.com",
+    "sender_email": "",
     "app_password": "",
     "to_email": "",
     "subject_prefix": "[A股复盘]",
-    "attach_files": true
+    "attach_files": false
   },
-  "holdings": [
-    {
-      "code": "600519",
-      "name": "示例标的",
-      "shares": 100,
-      "cost": 100.0,
-      "position_pct": 20,
-      "stop_loss": 94.0,
-      "buy_date": "2026-12-01",
-      "concepts": ["示例概念"]
-    }
-  ]
+  "holdings_sync": {
+    "enabled": false
+  },
+  "eastmoney_watchlist": {
+    "enabled": false,
+    "db_path": "",
+    "max_stage2_display": 5
+  },
+  "holdings": []
 }
